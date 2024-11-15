@@ -1,0 +1,28 @@
+#TODO we really should add platform specific dependencies. Most things wont change much
+# we could also add an argument to select jax[cuda] ... etc.
+
+name: jaxfem-env
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python
+  - ipykernel
+  - meshio
+  - scipy
+  - pyfiglet
+  - shapely
+  - mpi4py
+  - petsc
+  - petsc4py
+  - fenics-basix==0.6.0
+  - pyvista
+  - imageio
+  - trame
+  - trame-vtk
+  - trame-vuetify
+  - ipywidgets
+  - pip
+  - pip:
+    - gmsh
+    - scikit-spatial

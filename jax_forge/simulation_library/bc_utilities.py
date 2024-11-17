@@ -21,9 +21,9 @@ def get_value_function(points,displacements,dim):
         return displacements[np.asarray(points==point).all(axis=1).nonzero(size=1)][0][dim]
     return value_function
 
-def get_dirichlet_bc_info(points,checks,displacements):
+def get_dirichlet_bc_info(points,checks,displacements,vecs=[0,1,2]):
     location_functions = [get_location_function(points,checks_vec) for checks_vec in checks]
-    value_functions = [get_value_function(points,displacements[vec],vec) for vec in [0,1,2]]
-    return [location_functions,[0,1,2],value_functions]
+    value_functions = [get_value_function(points,displacements[vec],vec) for vec in vecs]
+    return [location_functions,vecs,value_functions]
 
     

@@ -151,7 +151,8 @@ class Press:
         self.displacement = onp.array(displacement)
 
     def update_displacement_magnitude(self,magnitude):
-        self.displacement *= magnitude/onp.linalg.norm(self.displacement)
+        current_magnitude = onp.linalg.norm(self.displacement)
+        self.displacement *= magnitude/current_magnitude if current_magnitude != 0. else 0.
 
     def update(self):
         self.update_points()

@@ -1,0 +1,206 @@
+import simulation_library.utilities as ju
+import logging,warnings,time
+import numpy as onp
+import threading
+
+from plotting.vtk_plotting import create_gif
+
+from simulation_library.create_simulation import create_press_simulation
+from simulation_library.plasticity import Plasticity
+from simulation_library.thermal_mechanical import ThermalMechanical
+
+from mesh_tools import MeshContainer
+from hammer import Hammer
+
+class SimulationHandler:
+    def __init__(self,mesh_data=None,hammer=None,thermalMechanicalCoupling=False):
+        self.mesh_data = mesh_data
+        self.hammer = hammer
+        self.thermalMechanicalCoupling = thermalMechanicalCoupling
+        if mesh_data: self.setup_jax()
+
+    def setup_logging(self):
+        logging.disable(logging.CRITICAL)
+        self.data_dir = ju.setup_data_dir(outputFolder='data/runs')
+        warnings.filterwarnings("ignore",message="Optimal rotation is not uniquely or poorly defined for the given sets of vectors.")
+    
+    def set_mesh(self, mesh_data: 'MeshContainer'):
+        self.mesh_data = mesh_data
+        self.setup_jax()
+        
+    def setup_jax(self):
+        self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh_data.vtk,ele_type='TET4')
+        if self.thermalMechanicalCoupling:
+            self.problem = ThermalMechanical([self.jax_mesh,self.jax_mesh],
+                                             vec=[3,1],
+                                             dim=3,
+                                             ele_type=['TET4','TET4'],
+                                             gauss_order=None,
+                                             dirichlet_bc_info=None)
+        else:
+            self.problem = Plasticity(self.jax_mesh,vec=3,dim=3)
+
+    def wait_for_setup(self):
+        while self.problem is None:
+            time.sleep(0.1)
+
+    def get_result(self) -> 'MeshContainer':
+        if self.result is None:
+            json =  self.mesh_data.serialize_vtk()
+            return {
+                "points": json["points"],
+                "cells": json["cells"],
+                "steps": 1
+            }
+        return self.result
+    
+    def swap_hammer(self, hammer: 'Hammer'):
+        self.hammer = hammer
+
+    def plot_results(self):
+        create_gif(self.data_dir,self.data_dir, name="plot.gif", press_info=True)
+    
+    def execute_simulation(self,
+                           force: float,
+                           quaternion: 'list[float]',
+                           translation_vector: 'list[float]',
+                           step_size: float=0.01,
+                          ) -> 'MeshContainer':
+        
+        self.setup_logging()
+        self.wait_for_setup()
+
+        flattened_vertices_obj = []
+        flattened_vertices_vtk = []
+        simulation,steps = create_press_simulation(
+            self.problem,
+            [self.hammer.size_x,self.hammer.size_y],
+            [0.,1.,0], #[x,y,z]
+            force,
+            self.jax_mesh,
+            onp.unique(self.mesh_data.extract_faces()),
+            self.data_dir,
+            quaternion,
+            translation_vector,
+            step_size,
+            self.thermalMechanicalCoupling
+        )
+        for i in range(steps):
+            print(f"STEP {i+1}")
+            simulation.update()
+            res_val = simulation.res_vals[-1]
+            if res_val > 1:
+                break 
+            #update mesh
+            self.mesh_data.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
+            self.mesh_data.get_surface()  
+            flattened_vertices_obj.extend(self.mesh_data.serialize_obj()["Vertices"])
+            flattened_vertices_vtk.append(self.mesh_data.serialize_vtk()["points"])
+        result_surface_mesh = self.mesh_data.serialize_obj()
+        result = {
+            "Vertices": flattened_vertices_obj,
+            "Triangles": result_surface_mesh['Triangles'],
+            "Steps": i + 1
+        }
+        self.result = {
+            "points": flattened_vertices_vtk,
+            "cells": self.mesh_data.vtk.cells_dict["tetra"].tolist(),
+            "steps": i + 1
+        }
+        #start setting up next problem
+        threading.Thread(target=self.setup_jax, daemon=True).start()
+
+        return result
+    
+    def execute_simulation_adaptive_step(self,
+                                         force: float,
+                                         quaternion: 'list[float]',
+                                         translation_vector: 'list[float]',
+                                         initial_step_size: float=0.03,
+                                        ) -> 'MeshContainer':
+        self.setup_logging()
+        self.wait_for_setup()
+
+        min_step_size: float = 1e-5
+        max_step_size: float = 0.1
+        growth_factor: float = 1.5
+        max_step_size: float = 0.05
+        growth_factor: float = 0.005
+        shrink_factor: float = 0.5
+        timeout: int = 300
+
+        step_size = initial_step_size
+        flattened_vertices = []
+        simulation,_ = create_press_simulation(
+            self.problem,
+            [self.hammer.size_x,self.hammer.size_y],
+            [0.,1.,0], #[x,y,z]
+            force,
+            self.jax_mesh,
+            onp.unique(self.mesh_data.extract_faces()),
+            self.data_dir,
+            quaternion,
+            translation_vector,
+            step_size,
+            self.thermalMechanicalCoupling
+        )
+        start_time = time.time()
+        i=0; covered_displacement=0
+        while time.time() - start_time < timeout:
+            print(f"STEP {i+1}")
+            #base cases
+            if covered_displacement + step_size > force:
+                step_size = force - covered_displacement
+                simulation.presses[0].update_displacement_magnitude(step_size)
+                simulation.presses[1].update_displacement_magnitude(step_size)
+            if covered_displacement >= (force - 0.00001):
+                break
+            #simulation step
+            simulation.update()
+            covered_displacement += step_size
+            res_val = simulation.res_vals[-1]
+            if res_val > 1:
+                print("SIMULATION BLEW UP")
+                #reduce step size
+                covered_displacement -= step_size
+                print(f"RES_VAL: {res_val}")
+                step_size *= shrink_factor
+                if step_size < min_step_size:
+                    if second_chance:
+                        print("Step size too small, stopping simulation.")
+                        return {
+                            "Vertices": [-1.],
+                            "Triangles": [-1],
+                            "Steps": -1
+                        }
+                    second_chance = True
+                print(f"Reducing step size to {step_size}")
+                simulation.presses[0].update_displacement_magnitude(step_size)
+                simulation.presses[1].update_displacement_magnitude(step_size)
+                continue 
+            second_chance = False
+            if res_val < 1 and step_size < max_step_size - 0.0001:
+                step_size *= growth_factor
+                print(f"Increasing step size to {step_size}")
+                #increase step size
+                step_size += growth_factor
+                simulation.presses[0].update_displacement_magnitude(step_size)
+                simulation.presses[1].update_displacement_magnitude(step_size)
+            i += 1
+
+            #update mesh
+            self.mesh_data.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
+            self.mesh_data.get_surface()       
+            flattened_vertices.extend(self.mesh_data.serialize_obj()["Vertices"])
+
+        result_surface_mesh = self.mesh_data.serialize_obj()
+        result = {
+            "Vertices": flattened_vertices,
+            "Triangles": result_surface_mesh['Triangles'],
+            "Steps": i
+        }
+
+        #start setting up next problem
+        threading.Thread(target=self.setup_jax, daemon=True).start()
+
+        return result

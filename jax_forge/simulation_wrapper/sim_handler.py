@@ -44,17 +44,17 @@ class SimulationHandler:
         while self.problem is None:
             time.sleep(0.1)
 
-    def get_result(self) -> 'MeshContainer':
+    def get_result(self) -> dict:
         if self.result is None:
-            json =  self.mesh_data.serialize_vtk()
+            json =  self.mesh_data.serialize_obj()
             return {
-                "points": json["points"],
-                "cells": json["cells"],
-                "steps": 1
+                "Vertices": json["Vertices"],
+                "Triangles": json["Triangles"],
+                "Steps": 1
             }
         return self.result
     
-    def swap_hammer(self, hammer: 'Hammer'):
+    def swap_hammer(self, hammer: Hammer):
         self.hammer = hammer
 
     def plot_results(self):
@@ -71,7 +71,6 @@ class SimulationHandler:
         self.wait_for_setup()
 
         flattened_vertices_obj = []
-        flattened_vertices_vtk = []
         simulation,steps = create_press_simulation(
             self.problem,
             [self.hammer.size_x,self.hammer.size_y],
@@ -95,29 +94,22 @@ class SimulationHandler:
             self.mesh_data.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
             self.mesh_data.get_surface()  
             flattened_vertices_obj.extend(self.mesh_data.serialize_obj()["Vertices"])
-            flattened_vertices_vtk.append(self.mesh_data.serialize_vtk()["points"])
         result_surface_mesh = self.mesh_data.serialize_obj()
-        result = {
+        self.unity_result = {
             "Vertices": flattened_vertices_obj,
             "Triangles": result_surface_mesh['Triangles'],
             "Steps": i + 1
         }
-        self.result = {
-            "points": flattened_vertices_vtk,
-            "cells": self.mesh_data.vtk.cells_dict["tetra"].tolist(),
-            "steps": i + 1
-        }
         #start setting up next problem
         threading.Thread(target=self.setup_jax, daemon=True).start()
-
-        return result
+        return self.mesh_data
     
     def execute_simulation_adaptive_step(self,
                                          force: float,
                                          quaternion: 'list[float]',
                                          translation_vector: 'list[float]',
                                          initial_step_size: float=0.03,
-                                        ) -> 'MeshContainer':
+                                        ) -> MeshContainer:
         self.setup_logging()
         self.wait_for_setup()
 
@@ -125,7 +117,6 @@ class SimulationHandler:
         max_step_size: float = 0.1
         growth_factor: float = 1.5
         max_step_size: float = 0.05
-        growth_factor: float = 0.005
         shrink_factor: float = 0.5
         timeout: int = 300
 
@@ -156,7 +147,15 @@ class SimulationHandler:
             if covered_displacement >= (force - 0.00001):
                 break
             #simulation step
-            simulation.update()
+            try:
+                simulation.update()
+            except:
+                print("petsc error")
+                covered_displacement -= step_size
+                step_size *= shrink_factor
+                simulation.presses[0].update_displacement_magnitude(step_size)
+                simulation.presses[1].update_displacement_magnitude(step_size)
+                continue
             covered_displacement += step_size
             res_val = simulation.res_vals[-1]
             if res_val > 1:
@@ -183,7 +182,6 @@ class SimulationHandler:
                 step_size *= growth_factor
                 print(f"Increasing step size to {step_size}")
                 #increase step size
-                step_size += growth_factor
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)
             i += 1
@@ -194,7 +192,7 @@ class SimulationHandler:
             flattened_vertices.extend(self.mesh_data.serialize_obj()["Vertices"])
 
         result_surface_mesh = self.mesh_data.serialize_obj()
-        result = {
+        self.unity_result = {
             "Vertices": flattened_vertices,
             "Triangles": result_surface_mesh['Triangles'],
             "Steps": i
@@ -203,4 +201,7 @@ class SimulationHandler:
         #start setting up next problem
         threading.Thread(target=self.setup_jax, daemon=True).start()
 
-        return result
+        return self.mesh_data
+    
+    def handle_fail():
+        pass

@@ -1,9 +1,10 @@
 from simulation_wrapper.hammer import Hammer
+import uuid
 import sqlite3
 
 
 class DBMS:
-    def __init__(self, db_name = 'database.db'):
+    def __init__(self, db_name = 'jax_forge/data_storage/database.db'):
         self.current_series = None
         self.conn = sqlite3.connect(db_name)
 
@@ -59,7 +60,7 @@ class DBMS:
             current_series = self.current_series
             current_step = self.current_step
         query = f"INSERT INTO strike (position, rotation, result, step_number, series_id)\
-            VALUES (array{position}, array{rotation}, {Json(result)}, \'{current_step}\', \'{current_series}\')"
+            VALUES (array{position}, array{rotation}, {result}, \'{current_step}\', \'{current_series}\')"
         print("query set")
         with self.conn.cursor() as cur:
             cur.execute(query)
@@ -67,6 +68,9 @@ class DBMS:
             return True
         
     def start_series(self, part_id: str, start_mesh: dict, target_mesh_id: int, hammer_id: int) -> bool:
+        if part_id == None:
+            part_id = str(uuid.uuid4())
+            self.current_series = part_id
         #check if series exists
         query = f"SELECT count(*) FROM part_series WHERE id = \'{part_id}\'"
         with self.conn.cursor() as cur:
@@ -78,7 +82,7 @@ class DBMS:
         self.current_series = part_id
         self.current_step = 0 # Reset step counter
         query = f"INSERT INTO part_series (id, start_mesh, target_mesh_id, hammer_id) VALUES \
-            (\'{self.current_series}\',{Json(start_mesh)}, {target_mesh_id}, {hammer_id})"
+            (\'{self.current_series}\',{start_mesh}, {target_mesh_id}, {hammer_id})"
         with self.conn.cursor() as cur:
             cur.execute(query)
             self.conn.commit()

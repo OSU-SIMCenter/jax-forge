@@ -1,4 +1,4 @@
-LICENSE
+LICENSE_original
 README.md
 pyproject.toml
 jax_fem/__init__.py

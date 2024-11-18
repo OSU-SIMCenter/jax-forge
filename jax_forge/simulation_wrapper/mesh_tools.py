@@ -8,7 +8,8 @@ from scipy.spatial import cKDTree
 
 class MeshContainer:
 
-    def __init__(self, mesh: 'dict', is_json = True, is_surface = False):
+    def __init__(self, mesh, is_json = True, is_surface = False):
+        gmsh.initialize()
         if(is_surface):
             if(is_json):
                 self.deserialize_obj(mesh)
@@ -22,6 +23,9 @@ class MeshContainer:
                 self.vtk = mesh
             self.get_surface(True)
         
+    def __del__(self):
+        gmsh.finalize()
+
     def serialize_vtk(self):
         points = self.vtk.points
         cells = self.vtk.cells_dict["tetra"]

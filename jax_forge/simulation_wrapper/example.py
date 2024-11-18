@@ -9,12 +9,12 @@ import json
 #rectangular plane, but in the future it may be generalized to be an arbitrary geometry.
 hammer = Hammer('base',2,2)
 
-#Next we can create a mesh object.
+#Next, create a mesh object.
 mesh = None
-with open('jax_forge/simulation_wrapper/sample_mesh_definitions/rectangular/large.json', 'r') as file:
+with open('jax_forge/simulation_wrapper/sample_mesh_definitions/cylindrical/large.json', 'r') as file:
     mesh = MeshContainer(json.load(file), is_surface=True, is_json=True)
 
-# Create a simulation handler
+# Last, create a simulation handler
 sim_handler = SimulationHandler(hammer=hammer, mesh_data=mesh)
 
 #------------------------RUN--------------------------------

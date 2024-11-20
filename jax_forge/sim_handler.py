@@ -1,16 +1,16 @@
-import simulation_library.utilities as ju
+import jax_forge.simulation_library.utilities as ju
 import logging,warnings,time
 import numpy as onp
 import threading
 
-from plotting.vtk_plotting import create_gif
+from jax_forge.plotting.vtk_plotting import create_gif
 
-from simulation_library.create_simulation import create_press_simulation
-from simulation_library.plasticity import Plasticity
-from simulation_library.thermal_mechanical import ThermalMechanical
+from jax_forge.simulation_library.create_simulation import create_press_simulation
+from jax_forge.simulation_library.plasticity import Plasticity
+from jax_forge.simulation_library.thermal_mechanical import ThermalMechanical
 
-from mesh_tools import MeshContainer
-from hammer import Hammer
+from jax_forge.simulation_library.mesh_tools import MeshContainer
+from jax_forge.simulation_library.hammer import Hammer
 
 class SimulationHandler:
     #All paramaters necessary but option at the time of construction

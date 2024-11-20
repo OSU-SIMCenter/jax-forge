@@ -1,12 +1,15 @@
-from simulation_wrapper.hammer import Hammer
+from jax_forge.simulation_library.hammer import Hammer
 import uuid
 import sqlite3
+import glob
 
 
 class DBMS:
     def __init__(self, db_name = 'jax_forge/data_storage/database.db'):
+        file_pattern = "**/jax-forge/**/*.db"
+        files = glob.glob(file_pattern, recursive=True)
         self.current_series = None
-        self.conn = sqlite3.connect(db_name)
+        self.conn = sqlite3.connect(files[0])
 
 
     def __del__(self):

@@ -3,8 +3,8 @@ requires = ["setuptools>=43.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jax-fem"
-version = "0.0.7"
+name = "jax-forge"
+version = "0.0.1"
 requires-python = ">=3.9"
 authors = [
   {name = "Tianju Xue", email = "cetxue@ust.hk"},
@@ -25,4 +25,4 @@ classifiers = [
 ]
 
 [tool.setuptools]
-packages = ["jax_fem"]
+packages = ["jax_forge"]

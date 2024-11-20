@@ -4,7 +4,7 @@ from jax_fem.utils import save_sol
 import os
 import time
 
-from simulation_library.bc_utilities import get_dirichlet_bc_info
+from jax_forge.simulation_library.bc_utilities import get_dirichlet_bc_info
 
 import copy
 

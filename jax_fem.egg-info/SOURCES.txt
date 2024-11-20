@@ -14,3 +14,5 @@ jax_fem.egg-info/PKG-INFO
 jax_fem.egg-info/SOURCES.txt
 jax_fem.egg-info/dependency_links.txt
 jax_fem.egg-info/top_level.txt
+jax_forge/example.py
+jax_forge/simulate_forging.py

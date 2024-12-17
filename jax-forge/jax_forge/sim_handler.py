@@ -1,7 +1,7 @@
 import jax_forge.simulation_library.utilities as ju
 import logging,warnings,time
-import numpy as onp
 import threading
+import atexit
 
 from jax_forge.plotting.vtk_plotting import create_gif
 
@@ -21,11 +21,10 @@ class SimulationHandler:
         self.mesh: MeshContainer = mesh_data
         self.press_info: PressInfo = press_info
         self.thermalMechanicalCoupling = thermalMechanicalCoupling
+        self.stop_event = threading.Event()
         self.setup_logging = setup_logging
         if mesh_data: self.__setup_jax()
-
-    def __del__(self):
-        self.__wait_for_setup()
+        atexit.register(self.__wait_for_setup)
 
     def __setup_logging(self):
         logging.disable(logging.CRITICAL)
@@ -33,16 +32,23 @@ class SimulationHandler:
         warnings.filterwarnings("ignore",message="Optimal rotation is not uniquely or poorly defined for the given sets of vectors.")
         
     def __setup_jax(self):
-        self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh.vtk,ele_type='TET4')
-        if self.thermalMechanicalCoupling:
-            self.problem = ThermalMechanical([self.jax_mesh,self.jax_mesh],
-                                             vec=[3,1],
-                                             dim=3,
-                                             ele_type=['TET4','TET4'],
-                                             gauss_order=None,
-                                             dirichlet_bc_info=None)
-        else:
-            self.problem = Plasticity(self.jax_mesh,vec=3,dim=3)
+        try:
+            print("Setting up JAX")
+            self.problem = None
+            self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh.vtk,ele_type='TET4')
+            if self.thermalMechanicalCoupling:
+                self.problem = ThermalMechanical([self.jax_mesh,self.jax_mesh],
+                                                vec=[3,1],
+                                                dim=3,
+                                                ele_type=['TET4','TET4'],
+                                                gauss_order=None,
+                                                dirichlet_bc_info=None)
+            else:
+                self.problem = Plasticity(self.jax_mesh,vec=3,dim=3)
+            print("JAX setup complete")
+        except Exception as e:
+            print(f"JAX setup failed: {e}")
+            self.problem = None
 
     def __wait_for_setup(self):
         while self.problem is None:

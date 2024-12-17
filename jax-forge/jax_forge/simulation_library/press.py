@@ -52,6 +52,7 @@ class Press:
         self.points = press_points
         self.faces = faces
         self.displacement = displacement_vec
+        self.press_info = press_info
         
     def get_checks_and_displacements(self,problem,sol_list,prev_sol_list):
         prob_points = problem.mesh[0].points

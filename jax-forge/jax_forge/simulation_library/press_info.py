@@ -1,5 +1,5 @@
 class PressInfo:
-    def __init__(self, name: str, size_x: float, size_y: float, direction: 'list[float]'):
+    def __init__(self, name: str, size_x: int, size_y: int, direction: 'list[float]'):
         self.name = name
         self.size_x = size_x
         self.size_y = size_y

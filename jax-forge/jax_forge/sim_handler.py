@@ -9,6 +9,7 @@ from jax_forge.simulation_library.press import Press
 from jax_forge.simulation_library.plasticity_sim import PlasticitySim
 from jax_forge.simulation_library.plasticity import Plasticity
 from jax_forge.simulation_library.thermal_mechanical import ThermalMechanical
+from jax_forge.simulation_library.thermal_mechanical_sim import ThermalMechanicalSim
 
 from jax_forge.simulation_library.mesh_tools import MeshContainer
 from jax_forge.simulation_library.press_info import PressInfo
@@ -22,6 +23,9 @@ class SimulationHandler:
         self.thermalMechanicalCoupling = thermalMechanicalCoupling
         self.setup_logging = setup_logging
         if mesh_data: self.__setup_jax()
+
+    def __del__(self):
+        self.__wait_for_setup()
 
     def __setup_logging(self):
         logging.disable(logging.CRITICAL)
@@ -92,7 +96,7 @@ class SimulationHandler:
                 break 
             #update mesh
             self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
-            self.mesh._get_surface()  
+            self.mesh.__get_surface()  
             flattened_vertices_obj.extend(self.mesh.serialize_obj()["Vertices"])
         result_surface_mesh = self.mesh.serialize_obj()
         self.unity_result = {
@@ -126,7 +130,10 @@ class SimulationHandler:
             Press(self.mesh,translation_vector,quaternion,force,self.press_info),
             Press(self.mesh,translation_vector,quaternion,-force,self.press_info)
         ]
-        simulation = PlasticitySim(self.problem,presses,self.data_dir)
+        if type(self.problem) == ThermalMechanical:
+            simulation = ThermalMechanicalSim(self.problem,presses,self.mesh,self.data_dir)
+        elif type(self.problem) == Plasticity:
+            simulation = PlasticitySim(self.problem,presses,self.data_dir)
         #--------------------------SIMULATION--------------------------
         start_time = time.time()
         i=0
@@ -181,7 +188,7 @@ class SimulationHandler:
 
             #update mesh
             self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
-            self.mesh._get_surface()       
+            self.mesh.get_surface()       
             flattened_vertices.extend(self.mesh.serialize_obj()["Vertices"])
 
         result_surface_mesh = self.mesh.serialize_obj()

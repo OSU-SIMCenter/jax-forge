@@ -8,6 +8,8 @@ from scipy.spatial.transform import Rotation
 import jax.numpy as np
 import numpy as onp
 
+#-----------------Logging and Data Handling-----------------#
+
 def create_next_run_folder(directory):
     pattern = re.compile(r"^run_(\d+)$")
     items = os.listdir(directory)
@@ -33,6 +35,8 @@ def setup_data_dir(outputFolder='data/runs'):
     _,run_path = create_next_run_folder(outputFolder)
     return run_path
 
+#-----------------Mesh Handling-----------------#
+
 def get_default_meshio_box_mesh(data_dir,ele_type='TET4'):
     return box_mesh_gmsh(Nx=4,Ny=4,Nz=4,Lx=2.,Ly=2.,Lz=2.,data_dir=data_dir,ele_type=ele_type)
 
@@ -54,6 +58,8 @@ def check_inside_box(points,box_center,box_size):
     return onp.array([abs(points[:,0]-box_center[0])<=box_size[0]/2.,
                       abs(points[:,1]-box_center[1])<=box_size[1]/2.,
                       abs(points[:,2]-box_center[2])<=box_size[2]/2.]).all(axis=0)
+
+#-----------------Boundary Conditions-----------------#
 
 def get_location_function(points,checks):
     points = np.array(points)

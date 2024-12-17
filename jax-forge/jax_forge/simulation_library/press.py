@@ -21,18 +21,17 @@ class Press:
                  press_info: 'PressInfo'):
         self.vecs = [0,1,2]
         center=False
-        offset=[0.,0.]
+        offset = onp.array([0.,0.,0.]) 
         tolerance=0.
 
         press_direction = onp.array(press_info.direction)/onp.linalg.norm(press_info.direction).tolist()
-        displacement_vec = [displacement*i for i in press_info.direction]
+        displacement_vec = [displacement*i for i in press_direction]
         mesh_points_tf = transform_points(mesh.vtk.points,rotation,translation)
         press_points = onp.array([[press_info.size_x,press_info.size_y,0.],
                                   [-press_info.size_x,press_info.size_y,0.],
                                   [-press_info.size_x,-press_info.size_y,0.],
                                   [press_info.size_x,-press_info.size_y,0.]]
                                   )/2.
-        offset = onp.array([offset[0],offset[1],0.])
 
         rot,_ = Rotation.align_vectors([[0.,0.,1.]],[displacement_vec])
         
@@ -49,6 +48,7 @@ class Press:
         press_points = untransform_points(press_points,rotation,translation)
         displacement_vec = untransform_points(displacement_vec,rotation,[0.,0.,0.])
         faces = [range(press_points.shape[0])]
+
         self.points = press_points
         self.faces = faces
         self.displacement = displacement_vec

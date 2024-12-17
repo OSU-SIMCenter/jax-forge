@@ -4,7 +4,7 @@ from jax_fem.utils import save_sol
 import os
 import time
 
-from jax_forge.simulation_library.bc_utilities import get_dirichlet_bc_info
+from jax_forge.simulation_library.utilities import get_dirichlet_bc_info
 
 import copy
 
@@ -61,7 +61,7 @@ class PlasticitySim:
         return problem,sol_list,res_val,None
 
     def update(self,dirichlet_bc_info=False,predicted_displacements=False):
-        save_path = os.path.join(self.data_dir,f'u_{self.step+1:03d}.vtu')
+        save_path = os.path.join(self.data_dir,f'u_{self.step+1:03d}.vtu') if self.data_dir else None
 
         start1 = time.time()
         if not dirichlet_bc_info:

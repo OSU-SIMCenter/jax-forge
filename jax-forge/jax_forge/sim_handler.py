@@ -16,18 +16,19 @@ from jax_forge.simulation_library.press_info import PressInfo
 class SimulationHandler:
     #All paramaters necessary but option at the time of construction
     #Mesh data and hammer is required to be set before simulation can be run
-    def __init__(self,mesh_data=None,press_info=None,thermalMechanicalCoupling=False):
+    def __init__(self,mesh_data=None,press_info=None,thermalMechanicalCoupling=False, setup_logging=True):
         self.mesh: MeshContainer = mesh_data
         self.press_info: PressInfo = press_info
         self.thermalMechanicalCoupling = thermalMechanicalCoupling
-        if mesh_data: self._setup_jax()
+        self.setup_logging = setup_logging
+        if mesh_data: self.__setup_jax()
 
-    def _setup_logging(self):
+    def __setup_logging(self):
         logging.disable(logging.CRITICAL)
-        self.data_dir = ju.setup_data_dir(outputFolder='data/runs')
+        self.data_dir = ju.setup_data_dir(outputFolder='data/runs') if self.setup_logging else None
         warnings.filterwarnings("ignore",message="Optimal rotation is not uniquely or poorly defined for the given sets of vectors.")
         
-    def _setup_jax(self):
+    def __setup_jax(self):
         self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh.vtk,ele_type='TET4')
         if self.thermalMechanicalCoupling:
             self.problem = ThermalMechanical([self.jax_mesh,self.jax_mesh],
@@ -39,13 +40,13 @@ class SimulationHandler:
         else:
             self.problem = Plasticity(self.jax_mesh,vec=3,dim=3)
 
-    def _wait_for_setup(self):
+    def __wait_for_setup(self):
         while self.problem is None:
             time.sleep(0.1)
 
     def set_mesh(self, mesh_data: 'MeshContainer'):
         self.mesh = mesh_data
-        self._setup_jax()
+        self.__setup_jax()
 
     def get_unity_result(self) -> dict:
         if self.unity_result is None:
@@ -61,7 +62,10 @@ class SimulationHandler:
         self.press_info = hammer
 
     def plot_results(self):
-        create_gif(self.data_dir,self.data_dir, name="plot.gif", press_info=True)
+        if self.setup_logging:
+            create_gif(self.data_dir,self.data_dir, name="plot.gif", press_info=True)
+        else:
+            print("Cannot plot results without logging enabled.")
     
     def execute_simulation(self,
                            force: float,
@@ -70,8 +74,8 @@ class SimulationHandler:
                            step_size: float=0.01,
                           ) -> 'MeshContainer':
         
-        self._setup_logging()
-        self._wait_for_setup()
+        self.__setup_logging()
+        self.__wait_for_setup()
 
         flattened_vertices_obj = []
         presses = [
@@ -97,7 +101,7 @@ class SimulationHandler:
             "Steps": i + 1
         }
         #start setting up next problem
-        threading.Thread(target=self._setup_jax, daemon=True).start()
+        threading.Thread(target=self.__setup_jax, daemon=True).start()
         return self.mesh
     def execute_simulation_adaptive_step(self,
                                          force: float,
@@ -106,8 +110,8 @@ class SimulationHandler:
                                          initial_step_size: float=0.03,
                                         ) -> MeshContainer:
         #--------------------------SETUP--------------------------
-        self._setup_logging()
-        self._wait_for_setup()
+        self.__setup_logging()
+        self.__wait_for_setup()
 
         min_step_size: float = 1e-5
         max_step_size: float = 0.1
@@ -188,7 +192,7 @@ class SimulationHandler:
         }
 
         #start setting up next problem
-        threading.Thread(target=self._setup_jax, daemon=True).start()
+        threading.Thread(target=self.__setup_jax, daemon=True).start()
 
         return self.mesh
     

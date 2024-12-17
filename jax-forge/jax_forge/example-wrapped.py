@@ -15,7 +15,7 @@ with open('jax-forge/jax_forge/sample_mesh_definitions/cylindrical/large.json', 
     mesh = MeshContainer(json.load(file), is_surface=True, is_json=True)
 
 # Last, create a simulation handler
-sim_handler = SimulationHandler(press_info=press_info, mesh_data=mesh)
+sim_handler = SimulationHandler(press_info=press_info, mesh_data=mesh, setup_logging=False)
 
 #------------------------RUN--------------------------------
 '''

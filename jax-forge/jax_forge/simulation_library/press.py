@@ -6,15 +6,53 @@ from scipy.spatial.transform import Rotation
 import shapely
 from shapely.geometry import Point
 from shapely.geometry.polygon import Polygon
+from jax_forge.simulation_library.utilities import transform_points, untransform_points
+
+from jax_forge.simulation_library.press_info import PressInfo
+from jax_forge.simulation_library.mesh_tools import MeshContainer
 
 class Press:
     # TODO: fix edge case for concave meshes
-    def __init__(self,points,faces,displacement,vecs=[0,1,2]):
-        self.points = onp.array(points)
-        self.faces = onp.array(faces)
-        self.displacement = onp.array(displacement)
-        self.vecs = vecs
-    
+    def __init__(self,
+                 mesh: 'MeshContainer',
+                 translation: 'list', 
+                 rotation: 'list', 
+                 displacement: 'float', 
+                 press_info: 'PressInfo'):
+        self.vecs = [0,1,2]
+        center=False
+        offset=[0.,0.]
+        tolerance=0.
+
+        press_direction = onp.array(press_info.direction)/onp.linalg.norm(press_info.direction).tolist()
+        displacement_vec = [displacement*i for i in press_info.direction]
+        mesh_points_tf = transform_points(mesh.vtk.points,rotation,translation)
+        press_points = onp.array([[press_info.size_x,press_info.size_y,0.],
+                                  [-press_info.size_x,press_info.size_y,0.],
+                                  [-press_info.size_x,-press_info.size_y,0.],
+                                  [press_info.size_x,-press_info.size_y,0.]]
+                                  )/2.
+        offset = onp.array([offset[0],offset[1],0.])
+
+        rot,_ = Rotation.align_vectors([[0.,0.,1.]],[displacement_vec])
+        
+        rot_mesh_points = rot.apply(mesh_points_tf)
+        points_xy = shapely.points([(rm_point[0],rm_point[1]) for rm_point in rot_mesh_points])
+
+        if center: offset += onp.mean(rot_mesh_points,axis=0)
+        press_points += offset
+        polygon_xy = Polygon([(press_point[0],press_point[1]) for press_point in press_points]+[(press_points[0][0],press_points[0][1])])
+
+        press_points[:,2] = min(rot_mesh_points[polygon_xy.covers(points_xy),2])-tolerance
+        
+        press_points = rot.inv().apply(press_points)
+        press_points = untransform_points(press_points,rotation,translation)
+        displacement_vec = untransform_points(displacement_vec,rotation,[0.,0.,0.])
+        faces = [range(press_points.shape[0])]
+        self.points = press_points
+        self.faces = faces
+        self.displacement = displacement_vec
+        
     def get_checks_and_displacements(self,problem,sol_list,prev_sol_list):
         prob_points = problem.mesh[0].points
         prev_sol_points = prob_points+prev_sol_list[0]

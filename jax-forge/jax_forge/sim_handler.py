@@ -5,19 +5,20 @@ import threading
 
 from jax_forge.plotting.vtk_plotting import create_gif
 
-from jax_forge.simulation_library.create_simulation import create_press_simulation
+from jax_forge.simulation_library.press import Press
+from jax_forge.simulation_library.plasticity_sim import PlasticitySim
 from jax_forge.simulation_library.plasticity import Plasticity
 from jax_forge.simulation_library.thermal_mechanical import ThermalMechanical
 
 from jax_forge.simulation_library.mesh_tools import MeshContainer
-from jax_forge.simulation_library.hammer import Hammer
+from jax_forge.simulation_library.press_info import PressInfo
 
 class SimulationHandler:
     #All paramaters necessary but option at the time of construction
     #Mesh data and hammer is required to be set before simulation can be run
-    def __init__(self,mesh_data=None,hammer=None,thermalMechanicalCoupling=False):
-        self.mesh_data: MeshContainer = mesh_data
-        self.hammer: Hammer = hammer
+    def __init__(self,mesh_data=None,press_info=None,thermalMechanicalCoupling=False):
+        self.mesh: MeshContainer = mesh_data
+        self.press_info: PressInfo = press_info
         self.thermalMechanicalCoupling = thermalMechanicalCoupling
         if mesh_data: self._setup_jax()
 
@@ -27,7 +28,7 @@ class SimulationHandler:
         warnings.filterwarnings("ignore",message="Optimal rotation is not uniquely or poorly defined for the given sets of vectors.")
         
     def _setup_jax(self):
-        self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh_data.vtk,ele_type='TET4')
+        self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh.vtk,ele_type='TET4')
         if self.thermalMechanicalCoupling:
             self.problem = ThermalMechanical([self.jax_mesh,self.jax_mesh],
                                              vec=[3,1],
@@ -43,12 +44,12 @@ class SimulationHandler:
             time.sleep(0.1)
 
     def set_mesh(self, mesh_data: 'MeshContainer'):
-        self.mesh_data = mesh_data
+        self.mesh = mesh_data
         self._setup_jax()
 
     def get_unity_result(self) -> dict:
         if self.unity_result is None:
-            json =  self.mesh_data.serialize_obj()
+            json =  self.mesh.serialize_obj()
             return {
                 "Vertices": json["Vertices"],
                 "Triangles": json["Triangles"],
@@ -56,8 +57,8 @@ class SimulationHandler:
             }
         return self.unity_result
     
-    def swap_hammer(self, hammer: Hammer):
-        self.hammer = hammer
+    def swap_hammer(self, hammer: PressInfo):
+        self.press_info = hammer
 
     def plot_results(self):
         create_gif(self.data_dir,self.data_dir, name="plot.gif", press_info=True)
@@ -73,30 +74,23 @@ class SimulationHandler:
         self._wait_for_setup()
 
         flattened_vertices_obj = []
-        simulation,steps = create_press_simulation(
-            self.problem,
-            [self.hammer.size_x,self.hammer.size_y],
-            [0.,1.,0], #[x,y,z]
-            force,
-            self.jax_mesh,
-            onp.unique(self.mesh_data._extract_faces()),
-            self.data_dir,
-            quaternion,
-            translation_vector,
-            step_size,
-            self.thermalMechanicalCoupling
-        )
-        for i in range(steps):
+        presses = [
+            Press(self.mesh,translation_vector,quaternion,force,self.press_info),
+            Press(self.mesh,translation_vector,quaternion,-force,self.press_info)
+        ]
+        simulation = PlasticitySim(self.problem,presses,self.data_dir)
+        num_steps = int(force/step_size) if not step_size == 0 else 25
+        for i in range(num_steps):
             print(f"STEP {i+1}")
             simulation.update()
             res_val = simulation.res_vals[-1]
             if res_val > 1:
                 break 
             #update mesh
-            self.mesh_data.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
-            self.mesh_data._get_surface()  
-            flattened_vertices_obj.extend(self.mesh_data.serialize_obj()["Vertices"])
-        result_surface_mesh = self.mesh_data.serialize_obj()
+            self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
+            self.mesh._get_surface()  
+            flattened_vertices_obj.extend(self.mesh.serialize_obj()["Vertices"])
+        result_surface_mesh = self.mesh.serialize_obj()
         self.unity_result = {
             "Vertices": flattened_vertices_obj,
             "Triangles": result_surface_mesh['Triangles'],
@@ -104,8 +98,7 @@ class SimulationHandler:
         }
         #start setting up next problem
         threading.Thread(target=self._setup_jax, daemon=True).start()
-        return self.mesh_data
-    
+        return self.mesh
     def execute_simulation_adaptive_step(self,
                                          force: float,
                                          quaternion: 'list[float]',
@@ -125,19 +118,11 @@ class SimulationHandler:
 
         step_size = initial_step_size
         flattened_vertices = []
-        simulation,_ = create_press_simulation(
-            self.problem,
-            [self.hammer.size_x,self.hammer.size_y],
-            [0.,1.,0], #[x,y,z]
-            force,
-            self.jax_mesh,
-            onp.unique(self.mesh_data._extract_faces()),
-            self.data_dir,
-            quaternion,
-            translation_vector,
-            step_size,
-            self.thermalMechanicalCoupling
-        )
+        presses = [
+            Press(self.mesh,translation_vector,quaternion,force,self.press_info),
+            Press(self.mesh,translation_vector,quaternion,-force,self.press_info)
+        ]
+        simulation = PlasticitySim(self.problem,presses,self.data_dir)
         #--------------------------SIMULATION--------------------------
         start_time = time.time()
         i=0
@@ -191,11 +176,11 @@ class SimulationHandler:
             i += 1
 
             #update mesh
-            self.mesh_data.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
-            self.mesh_data._get_surface()       
-            flattened_vertices.extend(self.mesh_data.serialize_obj()["Vertices"])
+            self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
+            self.mesh._get_surface()       
+            flattened_vertices.extend(self.mesh.serialize_obj()["Vertices"])
 
-        result_surface_mesh = self.mesh_data.serialize_obj()
+        result_surface_mesh = self.mesh.serialize_obj()
         self.unity_result = {
             "Vertices": flattened_vertices,
             "Triangles": result_surface_mesh['Triangles'],
@@ -205,4 +190,5 @@ class SimulationHandler:
         #start setting up next problem
         threading.Thread(target=self._setup_jax, daemon=True).start()
 
-        return self.mesh_data
+        return self.mesh
+    

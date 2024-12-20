@@ -1,7 +1,7 @@
-from jax_forge.simulation_library.create_press import create_flat_rect_press
-from jax_forge.simulation_library.plasticity_sim import PlasticitySim
-from jax_forge.simulation_library.thermal_mechanical_sim import ThermalMechanicalSim
-import jax_forge.simulation_library.utilities as u
+from lib.create_press import create_flat_rect_press
+from lib.plasticity_sim import PlasticitySim
+from lib.thermal_mechanical_sim import ThermalMechanicalSim
+import lib.utilities as u
 import numpy as onp
 
 '''

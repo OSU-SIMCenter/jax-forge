@@ -5,9 +5,9 @@ from scipy.spatial.transform import Rotation
 import shapely
 from shapely.geometry.polygon import Polygon
 
-from jax_forge.simulation_library.press import Press
+from lib.press import Press
 
-import jax_forge.simulation_library.utilities as u
+import lib.utilities as u
 
 def create_flat_rect_press(size,
                            displacement,

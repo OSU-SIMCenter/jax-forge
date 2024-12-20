@@ -1,6 +1,6 @@
-from sim_handler import SimulationHandler
-from mesh_tools import MeshContainer
-from hammer import Hammer
+from lib.sim_handler import SimulationHandler
+from lib.mesh_tools import MeshContainer
+from lib.hammer import Hammer
 import json
 
 #------------------------SETUP--------------------------------
@@ -9,9 +9,9 @@ import json
 #rectangular plane, but in the future it may be generalized to be an arbitrary geometry.
 hammer = Hammer('base',2,2)
 
-#Next, create a mesh object.
-mesh = None
-with open('jax_forge/simulation_wrapper/sample_mesh_definitions/cylindrical/large.json', 'r') as file:
+#Next, create a mesh object. #TODO define mesh specs allowed (.stl, .vtk, .json etc.)
+mesh_path ='sample_mesh/cylindrical/large.json'
+with open(mesh_path, 'r') as file:
     mesh = MeshContainer(json.load(file), is_surface=True, is_json=True)
 
 # Last, create a simulation handler

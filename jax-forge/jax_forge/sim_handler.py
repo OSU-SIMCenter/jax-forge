@@ -21,7 +21,6 @@ class SimulationHandler:
         self.mesh: MeshContainer = mesh_data
         self.press_info: PressInfo = press_info
         self.thermalMechanicalCoupling = thermalMechanicalCoupling
-        self.stop_event = threading.Event()
         self.setup_logging = setup_logging
         if mesh_data: self.__setup_jax()
         atexit.register(self.__wait_for_setup)
@@ -32,23 +31,18 @@ class SimulationHandler:
         warnings.filterwarnings("ignore",message="Optimal rotation is not uniquely or poorly defined for the given sets of vectors.")
         
     def __setup_jax(self):
-        try:
-            print("Setting up JAX")
-            self.problem = None
-            self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh.vtk,ele_type='TET4')
-            if self.thermalMechanicalCoupling:
-                self.problem = ThermalMechanical([self.jax_mesh,self.jax_mesh],
-                                                vec=[3,1],
-                                                dim=3,
-                                                ele_type=['TET4','TET4'],
-                                                gauss_order=None,
-                                                dirichlet_bc_info=None)
-            else:
-                self.problem = Plasticity(self.jax_mesh,vec=3,dim=3)
-            print("JAX setup complete")
-        except Exception as e:
-            print(f"JAX setup failed: {e}")
-            self.problem = None
+        self.problem = None
+        self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh.vtk,ele_type='TET4')
+        if self.thermalMechanicalCoupling:
+            self.problem = ThermalMechanical([self.jax_mesh,self.jax_mesh],
+                                            vec=[3,1],
+                                            dim=3,
+                                            ele_type=['TET4','TET4'],
+                                            gauss_order=None,
+                                            dirichlet_bc_info=None)
+        else:
+            self.problem = Plasticity(self.jax_mesh,vec=3,dim=3)
+
 
     def __wait_for_setup(self):
         while self.problem is None:
@@ -68,8 +62,8 @@ class SimulationHandler:
             }
         return self.unity_result
     
-    def swap_hammer(self, hammer: PressInfo):
-        self.press_info = hammer
+    def swap_hammer(self, press_info: PressInfo):
+        self.press_info = press_info
 
     def plot_results(self):
         if self.setup_logging:
@@ -96,7 +90,7 @@ class SimulationHandler:
         num_steps = int(force/step_size) if not step_size == 0 else 25
         for i in range(num_steps):
             print(f"STEP {i+1}")
-            simulation.update()
+            simulation.update(dirichlet_bc_info=True)
             res_val = simulation.res_vals[-1]
             if res_val > 1:
                 break 

@@ -32,30 +32,30 @@ class MeshContainer:
         gmsh.initialize()
         if(is_surface):
             if(is_json):
-                self._deserialize_obj(mesh)
+                self.__deserialize_obj(mesh)
             else:
                 self.obj = mesh
-            self._get_volumetric()
+            self.get_volumetric()
         else:
             if(is_json):
-                self._deserialize_vtk(mesh)
+                self.__deserialize_vtk(mesh)
             else:
                 self.vtk = mesh
-            self._get_surface(True)
+            self.get_surface(True)
         
     def __del__(self):
         gmsh.finalize()
 
-    def _compute_face_normals(self, faces):
+    def __compute_face_normals(self, faces):
         vertices = self.vtk.points
         v0 = vertices[faces[:, 0]]
         v1 = vertices[faces[:, 1]]
         v2 = vertices[faces[:, 2]]
         return -np.cross(v1 - v0, v2 - v0)
 
-    def _orient_normals(self, faces, do_not_flip):
+    def __orient_normals(self, faces, do_not_flip):
         vertices = self.vtk.points
-        normals = self._compute_face_normals(faces)
+        normals = self.__compute_face_normals(faces)
         
         centroid = np.mean(vertices, axis=0)
         face_centroids = np.mean(vertices[faces], axis=1)
@@ -73,9 +73,9 @@ class MeshContainer:
         
         return faces
 
-    def _handle_concave_regions(self, faces):
+    def __handle_concave_regions(self, faces):
         vertices = self.vtk.points
-        normals = self._compute_face_normals(faces)
+        normals = self.__compute_face_normals(faces)
         face_centroids = np.mean(vertices[faces], axis=1)
         
         tree = cKDTree(face_centroids)
@@ -89,7 +89,7 @@ class MeshContainer:
                 faces[i] = face[[0, 2, 1]]
         
         return faces
-    def _deserialize_obj(self, json_data):
+    def __deserialize_obj(self, json_data):
         with open ("tmp.obj", "w") as file:
             counter = 0
             for vertex in json_data["Vertices"]:
@@ -108,35 +108,21 @@ class MeshContainer:
         self.obj = meshio.read("tmp.obj")
         os.remove("tmp.obj")
 
-    def _deserialize_vtk(self, json):
+    def __deserialize_vtk(self, json):
         points = json["points"]
         cells = json["cells"]
         self.vtk = meshio.Mesh(points, {"tetra": cells})
-    
-    def _extract_faces(self):
-        tets = self.vtk.get_cells_type("tetra")
-        faces = np.vstack([
-            tets[:, [0, 1, 2]],
-            tets[:, [0, 1, 3]],
-            tets[:, [0, 2, 3]],
-            tets[:, [1, 2, 3]]
-        ])
-        faces = np.sort(faces, axis=1)
-        face_counter = Counter(map(tuple, faces))
 
-        outer_faces = np.array([face for face, count in face_counter.items() if count == 1])
-        return outer_faces
-
-    def _get_surface(self, do_not_flip=False):
-        surface_faces = self._extract_faces()
-        oriented_faces = self._orient_normals(surface_faces, do_not_flip)
-        final_faces = self._handle_concave_regions(oriented_faces)
+    def get_surface(self, do_not_flip=False):
+        surface_faces = self.extract_faces()
+        oriented_faces = self.__orient_normals(surface_faces, do_not_flip)
+        final_faces = self.__handle_concave_regions(oriented_faces)
         self.obj = meshio.Mesh(
             points=self.vtk.points,
             cells=[("triangle", final_faces)]
         )
 
-    def _get_volumetric(self, mesh_density=3, refinement_factor=1.25):
+    def get_volumetric(self, mesh_density=3, refinement_factor=1.25):
         stl_path = "tmp.stl"
         vtk_path = "tmp.vtk"
         self.obj.write(stl_path)
@@ -171,11 +157,25 @@ class MeshContainer:
         self.vtk = meshio.read(vtk_path)
         os.remove(vtk_path)
         os.remove(stl_path)
+
+    def extract_faces(self):
+        tets = self.vtk.get_cells_type("tetra")
+        faces = np.vstack([
+            tets[:, [0, 1, 2]],
+            tets[:, [0, 1, 3]],
+            tets[:, [0, 2, 3]],
+            tets[:, [1, 2, 3]]
+        ])
+        faces = np.sort(faces, axis=1)
+        face_counter = Counter(map(tuple, faces))
+
+        outer_faces = np.array([face for face, count in face_counter.items() if count == 1])
+        return outer_faces
     
-    def write_vtk(self, fname = "test.vtk"):
+    def write_vtk(self, fname: 'str' = "test.vtk"):
         meshio.write(fname, self.vtk)
 
-    def write_obj(self, fname = "test.obj"):
+    def write_obj(self, fname: 'str' = "test.obj"):
         self.obj.write(fname)
 
     def serialize_vtk(self):
@@ -187,7 +187,7 @@ class MeshContainer:
         }
         return mesh_data
 
-    def serialize_obj(self, fname = "tmp.obj"):
+    def serialize_obj(self, fname: 'str' = "tmp.obj"):
         self.obj.write(fname)
         vertices = []
         triangles = []

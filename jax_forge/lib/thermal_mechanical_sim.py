@@ -4,15 +4,18 @@ from jax_fem.utils import save_sol
 import os
 import time
 
-from lib.bc_utilities import get_dirichlet_bc_info
+from jax_forge.simulation_library.utilities import get_dirichlet_bc_info
+from jax_forge.simulation_library.press import Press
+from jax_forge.simulation_library.thermal_mechanical import ThermalMechanical
+from jax_forge.simulation_library.mesh_tools import MeshContainer
 
 import copy
 
 class ThermalMechanicalSim:
-    def __init__(self,problem,presses,surface_inds,data_dir):
+    def __init__(self, problem: 'ThermalMechanical', presses: 'list[Press]', mesh:'MeshContainer', data_dir: 'str|None'):
         self.problem = problem
         self.presses = presses
-        self.surface_inds = surface_inds
+        self.surface_inds = onp.unique(mesh.extract_faces())
         self.data_dir = data_dir
         self.sol_list = [0*onp.ones((len(problem.mesh[0].points),problem.vec[0])),
                          0*onp.ones((len(problem.mesh[1].points),problem.vec[1]))]
@@ -72,7 +75,7 @@ class ThermalMechanicalSim:
         return get_dirichlet_bc_info(self.problem.mesh[1].points,checks,temperature_differences,vecs=[0]),predicted_temperature_differences
 
     def update(self,dirichlet_bc_info=False,initial_guess=False):
-        save_path = os.path.join(self.data_dir,f'u_{self.step+1:03d}.vtu')
+        save_path = os.path.join(self.data_dir,f'u_{self.step+1:03d}.vtu') if self.data_dir else None
 
         start1 = time.time()
         if not dirichlet_bc_info:
@@ -97,7 +100,7 @@ class ThermalMechanicalSim:
         self.res_vals.append(res_val)
         #self.avg_stresses.append(avg_stress)
 
-    def run_simulation_step(self,problem,dirichlet_bc_info,initial_guess,save_path=False):
+    def run_simulation_step(self,problem,dirichlet_bc_info,initial_guess,save_path=None):
         problem.set_params([self.sol_list[0],self.sol_list[1],self.dt])
         problem.fes[0].update_Dirichlet_boundary_conditions(dirichlet_bc_info[0])
         problem.fes[1].update_Dirichlet_boundary_conditions(dirichlet_bc_info[1])

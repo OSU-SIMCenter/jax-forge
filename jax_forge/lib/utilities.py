@@ -5,7 +5,10 @@ from jax_fem.generate_mesh import box_mesh_gmsh,get_meshio_cell_type,Mesh
 
 from scipy.spatial.transform import Rotation
 
+import jax.numpy as np
 import numpy as onp
+
+#-----------------Logging and Data Handling-----------------#
 
 def create_next_run_folder(directory):
     pattern = re.compile(r"^run_(\d+)$")
@@ -32,6 +35,8 @@ def setup_data_dir(outputFolder='data/runs'):
     _,run_path = create_next_run_folder(outputFolder)
     return run_path
 
+#-----------------Mesh Handling-----------------#
+
 def get_default_meshio_box_mesh(data_dir,ele_type='TET4'):
     return box_mesh_gmsh(Nx=4,Ny=4,Nz=4,Lx=2.,Ly=2.,Lz=2.,data_dir=data_dir,ele_type=ele_type)
 
@@ -54,4 +59,30 @@ def check_inside_box(points,box_center,box_size):
                       abs(points[:,1]-box_center[1])<=box_size[1]/2.,
                       abs(points[:,2]-box_center[2])<=box_size[2]/2.]).all(axis=0)
 
+#-----------------Boundary Conditions-----------------#
 
+def get_location_function(points,checks):
+    points = np.array(points)
+    checks = np.array(checks)
+    def location_function(point):
+        # print("LOCATION FUNCTION")
+        # print(checks.shape)
+        # print(checks[np.asarray(points==point).all(axis=1).nonzero(size=1)][0])
+        return checks[np.asarray(points==point).all(axis=1).nonzero(size=1)][0]
+    return location_function
+
+def get_value_function(points,displacements,dim):
+    points = np.array(points)
+    displacements = np.array(displacements)
+    def value_function(point):
+        # print("VALUE FUNCTION")
+        # print(f"DIMENSION: {dim}")
+        # print(displacements.shape)
+        # print(displacements[np.asarray(points==point).all(axis=1).nonzero(size=1)][0][dim])
+        return displacements[np.asarray(points==point).all(axis=1).nonzero(size=1)][0][dim]
+    return value_function
+
+def get_dirichlet_bc_info(points,checks,displacements,vecs=[0,1,2]):
+    location_functions = [get_location_function(points,checks_vec) for checks_vec in checks]
+    value_functions = [get_value_function(points,displacements[vec],vec) for vec in vecs]
+    return [location_functions,vecs,value_functions]

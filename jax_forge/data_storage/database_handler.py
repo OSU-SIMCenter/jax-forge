@@ -1,4 +1,4 @@
-from jax_forge.simulation_library.hammer import Hammer
+from jax_forge.simulation_library.hammer import PressInfo
 import uuid
 import sqlite3
 import glob
@@ -43,13 +43,13 @@ class DBMS:
         mesh = cur.fetchone()
         return mesh[0]
 
-    def get_hammer(self, hammer_id: int) -> 'Hammer':
+    def get_hammer(self, hammer_id: int) -> 'PressInfo':
         # Get hammer data from the database 
         query = f"SELECT * FROM hammers WHERE id = {hammer_id}"
         cur =self.conn.cursor()
         cur.execute(query)
         hammer = cur.fetchone()
-        hammer_object = Hammer(hammer[1], hammer[2], hammer[3])
+        hammer_object = PressInfo(hammer[1], hammer[2], hammer[3])
         return hammer_object
         
     def record_action(self,
@@ -149,7 +149,7 @@ class DBMS:
         series_ids = cur.fetchall()
         return series_ids
         
-    def get_hammer_used(self) -> 'Hammer':
+    def get_hammer_used(self) -> 'PressInfo':
         # Get the hammer used in the current series
         query = f"SELECT hammer_id FROM part_series WHERE id = \'{self.current_series}\'"
         cur =self.conn.cursor()

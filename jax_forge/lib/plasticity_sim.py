@@ -4,12 +4,14 @@ from jax_fem.utils import save_sol
 import os
 import time
 
-from lib.bc_utilities import get_dirichlet_bc_info
+from jax_forge.simulation_library.utilities import get_dirichlet_bc_info
+from jax_forge.simulation_library.press import Press
+from jax_forge.simulation_library.plasticity import Plasticity
 
 import copy
 
 class PlasticitySim:
-    def __init__(self,problem,presses,data_dir):
+    def __init__(self,problem:'Plasticity',presses:'list[Press]',data_dir:'str|None'):
         self.problem = problem
         self.presses = presses
         self.data_dir = data_dir
@@ -44,7 +46,7 @@ class PlasticitySim:
 
         return get_dirichlet_bc_info(self.problem.mesh[0].points,combined_checks,combined_displacements),predicted_displacements
     
-    def run_simulation_step(self,problem,dirichlet_bc_info,initial_guess,save_path=False):
+    def run_simulation_step(self,problem,dirichlet_bc_info,initial_guess,save_path=None):
         problem.fe.update_Dirichlet_boundary_conditions(dirichlet_bc_info)
         # petsc_options = {
         #     'ksp_type': 'cg',
@@ -61,7 +63,7 @@ class PlasticitySim:
         return problem,sol_list,res_val,None
 
     def update(self,dirichlet_bc_info=False,predicted_displacements=False):
-        save_path = os.path.join(self.data_dir,f'u_{self.step+1:03d}.vtu')
+        save_path = os.path.join(self.data_dir,f'u_{self.step+1:03d}.vtu') if self.data_dir else None
 
         start1 = time.time()
         if not dirichlet_bc_info:

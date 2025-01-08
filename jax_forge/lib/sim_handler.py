@@ -1,9 +1,8 @@
-import jax_forge.simulation_library.utilities as ju
+import lib.utilities as ju
 import logging,warnings,time
 import threading
 import atexit
 
-from jax_forge.plotting.vtk_plotting import create_gif
 
 from jax_forge.simulation_library.press import Press
 from jax_forge.simulation_library.plasticity_sim import PlasticitySim

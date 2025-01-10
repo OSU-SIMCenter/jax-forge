@@ -14,5 +14,5 @@ shapely==2.0.4
 scikit-spatial==8.0.0
 pyvista==0.43.9
 imageio==2.34.1
-mpi4py==4.1.1
-petsc4py==3.22.1
+mpi4py
+petsc4py

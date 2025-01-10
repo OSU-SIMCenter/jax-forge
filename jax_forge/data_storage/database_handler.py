@@ -1,4 +1,4 @@
-from jax_forge.simulation_library.hammer import PressInfo
+from lib.press_info import PressInfo
 import uuid
 import sqlite3
 import glob

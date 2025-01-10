@@ -4,10 +4,10 @@ from jax_fem.utils import save_sol
 import os
 import time
 
-from jax_forge.simulation_library.utilities import get_dirichlet_bc_info
-from jax_forge.simulation_library.press import Press
-from jax_forge.simulation_library.thermal_mechanical import ThermalMechanical
-from jax_forge.simulation_library.mesh_tools import MeshContainer
+from lib.utilities import get_dirichlet_bc_info
+from lib.press import Press
+from lib.thermal_mechanical import ThermalMechanical
+from lib.mesh_tools import MeshContainer
 
 import copy
 

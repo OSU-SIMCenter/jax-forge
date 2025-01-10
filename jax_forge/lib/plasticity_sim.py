@@ -4,9 +4,9 @@ from jax_fem.utils import save_sol
 import os
 import time
 
-from jax_forge.simulation_library.utilities import get_dirichlet_bc_info
-from jax_forge.simulation_library.press import Press
-from jax_forge.simulation_library.plasticity import Plasticity
+from lib.utilities import get_dirichlet_bc_info
+from lib.press import Press
+from lib.plasticity import Plasticity
 
 import copy
 

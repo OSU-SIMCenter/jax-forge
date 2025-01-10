@@ -4,14 +4,14 @@ import threading
 import atexit
 
 
-from jax_forge.simulation_library.press import Press
-from jax_forge.simulation_library.plasticity_sim import PlasticitySim
-from jax_forge.simulation_library.plasticity import Plasticity
-from jax_forge.simulation_library.thermal_mechanical import ThermalMechanical
-from jax_forge.simulation_library.thermal_mechanical_sim import ThermalMechanicalSim
+from lib.press import Press
+from lib.plasticity_sim import PlasticitySim
+from lib.plasticity import Plasticity
+from lib.thermal_mechanical import ThermalMechanical
+from lib.thermal_mechanical_sim import ThermalMechanicalSim
 
-from jax_forge.simulation_library.mesh_tools import MeshContainer
-from jax_forge.simulation_library.press_info import PressInfo
+from lib.mesh_tools import MeshContainer
+from lib.press_info import PressInfo
 
 class SimulationHandler:
     #All paramaters necessary but option at the time of construction

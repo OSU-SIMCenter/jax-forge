@@ -6,10 +6,10 @@ from scipy.spatial.transform import Rotation
 import shapely
 from shapely.geometry import Point
 from shapely.geometry.polygon import Polygon
-from jax_forge.simulation_library.utilities import transform_points, untransform_points
+from lib.utilities import transform_points, untransform_points
 
-from jax_forge.simulation_library.press_info import PressInfo
-from jax_forge.simulation_library.mesh_tools import MeshContainer
+from lib.press_info import PressInfo
+from lib.mesh_tools import MeshContainer
 
 class Press:
     # TODO: fix edge case for concave meshes

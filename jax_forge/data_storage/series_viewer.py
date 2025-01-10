@@ -2,7 +2,7 @@ import os
 import pyvista as pv
 import numpy as np
 from database_handler import DBMS
-from simulation_wrapper.mesh_tools import MeshContainer
+from lib.mesh_tools import MeshContainer
 
 #simple range check
 def create_gif(meshes,name="animation.gif",):

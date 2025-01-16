@@ -1,7 +1,8 @@
-from lib.press_info import PressInfo
+from jax_forge.lib.press_info import PressInfo
 import uuid
 import sqlite3
 import glob
+import json
 
 
 class DBMS:
@@ -49,7 +50,7 @@ class DBMS:
         cur =self.conn.cursor()
         cur.execute(query)
         hammer = cur.fetchone()
-        hammer_object = PressInfo(hammer[1], hammer[2], hammer[3])
+        hammer_object = PressInfo(hammer[1], hammer[2], hammer[3], [0,1,0]) #TODO: this needs to be set by unity or something else
         return hammer_object
         
     def record_action(self,
@@ -63,9 +64,9 @@ class DBMS:
             current_series = self.current_series
             current_step = self.current_step
         query = f"INSERT INTO strike (position, rotation, result, step_number, series_id)\
-            VALUES (array{position}, array{rotation}, {result}, \'{current_step}\', \'{current_series}\')"
+            VALUES (\'{json.dumps(position)}\', \'{json.dumps(rotation)}\', \"{result}\", {current_step}, \'{current_series}\')"
         print("query set")
-        cur =self.conn.cursor()
+        cur = self.conn.cursor()
         cur.execute(query)
         self.conn.commit()
         return True
@@ -85,7 +86,7 @@ class DBMS:
         self.current_series = part_id
         self.current_step = 0 # Reset step counter
         query = f"INSERT INTO part_series (id, start_mesh, target_mesh_id, hammer_id) VALUES \
-            (\'{self.current_series}\',{start_mesh}, {target_mesh_id}, {hammer_id})"
+            (\'{self.current_series}\',\'{start_mesh}\', {target_mesh_id}, {hammer_id})"
         cur =self.conn.cursor()
         cur.execute(query)
         self.conn.commit()
@@ -136,9 +137,7 @@ class DBMS:
         cur =self.conn.cursor()
         cur.execute(query)
         series = cur.fetchall()
-        start[0]["steps"] = 1
-        points = [start[0]["points"]]
-        start[0]["points"] = points
+        
         return  series
         
     def get_series_ids(self):

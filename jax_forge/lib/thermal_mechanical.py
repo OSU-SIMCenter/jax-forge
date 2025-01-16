@@ -1,7 +1,7 @@
 import jax
 import jax.numpy as np
 
-from jax_fem.problem import Problem
+from jax_forge.jax_fem.problem import Problem
 
 # Define the coupling problems.
 class ThermalMechanical(Problem):

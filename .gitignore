@@ -1,5 +1,6 @@
 /data/runs
 venv
 .venv
+.devcontainer
 *.egg-info
 __pycache__

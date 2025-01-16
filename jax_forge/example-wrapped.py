@@ -1,6 +1,6 @@
-from lib.sim_handler import SimulationHandler
-from lib.mesh_tools import MeshContainer
-from lib.press_info import PressInfo
+from jax_forge.lib.sim_handler import SimulationHandler
+from jax_forge.lib.mesh_tools import MeshContainer
+from jax_forge.lib.press_info import PressInfo
 import json
 
 #------------------------SETUP--------------------------------

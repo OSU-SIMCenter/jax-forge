@@ -1,7 +1,7 @@
 import re
 import os
 
-from jax_fem.generate_mesh import box_mesh_gmsh,get_meshio_cell_type,Mesh
+from jax_forge.jax_fem.generate_mesh import box_mesh_gmsh,get_meshio_cell_type,Mesh
 
 from scipy.spatial.transform import Rotation
 

@@ -28,23 +28,29 @@ Volumetric mesh json format:
 '''
 class MeshContainer:
 
-    def __init__(self, mesh, is_json = True, is_surface = False):
-        gmsh.initialize()
+    def __init__(self, mesh, is_json = True, is_surface = False, standalone = False):
+        #gmsh.initialize()
         if(is_surface):
             if(is_json):
                 self.__deserialize_obj(mesh)
             else:
                 self.obj = mesh
-            self.get_volumetric()
+            if not standalone:
+                self.get_volumetric()
         else:
             if(is_json):
                 self.__deserialize_vtk(mesh)
             else:
                 self.vtk = mesh
-            self.get_surface(True)
+            if not standalone:
+                self.get_surface(True)
         
     def __del__(self):
-        gmsh.finalize()
+        try:
+            #gmsh.finalize()
+            pass
+        except:
+            pass
 
     def __compute_face_normals(self, faces):
         vertices = self.vtk.points

@@ -1,17 +1,17 @@
-import lib.utilities as ju
+import jax_forge.lib.utilities as ju
 import logging,warnings,time
 import threading
 import atexit
 
 
-from lib.press import Press
-from lib.plasticity_sim import PlasticitySim
-from lib.plasticity import Plasticity
-from lib.thermal_mechanical import ThermalMechanical
-from lib.thermal_mechanical_sim import ThermalMechanicalSim
+from jax_forge.lib.press import Press
+from jax_forge.lib.plasticity_sim import PlasticitySim
+from jax_forge.lib.plasticity import Plasticity
+from jax_forge.lib.thermal_mechanical import ThermalMechanical
+from jax_forge.lib.thermal_mechanical_sim import ThermalMechanicalSim
 
-from lib.mesh_tools import MeshContainer
-from lib.press_info import PressInfo
+from jax_forge.lib.mesh_tools import MeshContainer
+from jax_forge.lib.press_info import PressInfo
 
 class SimulationHandler:
     #All paramaters necessary but option at the time of construction
@@ -100,7 +100,7 @@ class SimulationHandler:
         result_surface_mesh = self.mesh.serialize_obj()
         self.unity_result = {
             "Vertices": flattened_vertices_obj,
-            "Triangles": result_surface_mesh['Triangles'],
+            "Triangles": result_surface_mesh["Triangles"],
             "Steps": i + 1
         }
         #start setting up next problem
@@ -193,7 +193,7 @@ class SimulationHandler:
         result_surface_mesh = self.mesh.serialize_obj()
         self.unity_result = {
             "Vertices": flattened_vertices,
-            "Triangles": result_surface_mesh['Triangles'],
+            "Triangles": result_surface_mesh["Triangles"],
             "Steps": i
         }
 

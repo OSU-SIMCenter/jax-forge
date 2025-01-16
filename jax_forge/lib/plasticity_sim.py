@@ -1,12 +1,12 @@
 import numpy as onp
-from jax_fem.solver import solver
-from jax_fem.utils import save_sol
+from jax_forge.jax_fem.solver import solver
+from jax_forge.jax_fem.utils import save_sol
 import os
 import time
 
-from lib.utilities import get_dirichlet_bc_info
-from lib.press import Press
-from lib.plasticity import Plasticity
+from jax_forge.lib.utilities import get_dirichlet_bc_info
+from jax_forge.lib.press import Press
+from jax_forge.lib.plasticity import Plasticity
 
 import copy
 

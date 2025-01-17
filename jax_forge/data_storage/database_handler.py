@@ -6,8 +6,8 @@ import json
 
 
 class DBMS:
-    def __init__(self, db_name = 'jax_forge/data_storage/database.db'):
-        file_pattern = "**/jax-forge/**/*.db"
+    def __init__(self, database_name = "database"):
+        file_pattern = f"**/jax_forge/data_storage/{database_name}.db"
         files = glob.glob(file_pattern, recursive=True)
         self.current_series = None
         self.conn = sqlite3.connect(files[0], check_same_thread=False)

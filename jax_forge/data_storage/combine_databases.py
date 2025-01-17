@@ -7,7 +7,7 @@ def collect_files():
     return files
 
 def get_strikes(conn:sqlite3.Connection, series_id:str):
-    query = f"SELECT * from strikes where series_id = \'{series_id}\'"
+    query = f"SELECT * from strike where series_id = \'{series_id}\'"
     cur = conn.cursor()
     cur.execute(query)
     return cur.fetchall()
@@ -45,7 +45,7 @@ def combine(main_db: sqlite3.Connection, db_to_combine: str):
         if check_series_unique(main_db, series[-1]):
             add_series(main_db, series)
 
-            strikes = get_strikes(secondary_db, series)
+            strikes = get_strikes(secondary_db, series[-1])
             add_strikes(main_db, strikes)
         else:
             print(series[-1], "found in main DB, skipping...")

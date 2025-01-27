@@ -61,15 +61,9 @@ class SimulationHandler:
             }
         return self.unity_result
     
-    def swap_hammer(self, press_info: PressInfo):
+    def swap_press(self, press_info: PressInfo):
         self.press_info = press_info
 
-    def plot_results(self):
-        if self.setup_logging:
-            create_gif(self.data_dir,self.data_dir, name="plot.gif", press_info=True)
-        else:
-            print("Cannot plot results without logging enabled.")
-    
     def execute_simulation(self,
                            force: float,
                            quaternion: 'list[float]',

@@ -44,34 +44,36 @@ class DBMS:
         mesh = cur.fetchone()
         return mesh[0]
 
-    def get_hammer(self, hammer_id: int) -> 'PressInfo':
+    def get_presses(self, press_id: int) -> 'PressInfo':
         # Get hammer data from the database 
-        query = f"SELECT * FROM hammers WHERE id = {hammer_id}"
+        query = f"SELECT * FROM press_info WHERE id = {press_id}"
         cur =self.conn.cursor()
         cur.execute(query)
-        hammer = cur.fetchone()
-        hammer_object = PressInfo(hammer[1], hammer[2], hammer[3], [0,1,0]) #TODO: this needs to be set by unity or something else
-        return hammer_object
+        press = cur.fetchone()
+
+        press = PressInfo(press[1], press[2], press[3], json.loads(press[4]))
+        return press
         
     def record_action(self,
                       position: 'list[int]',
                       rotation: 'list[int]', 
                       result: 'dict[str,object]', 
+                      press_id: int,
                       current_series = None, 
                       current_step = None) -> bool:
         if current_series is None:
             self.current_step += 1 # Increment step counter
             current_series = self.current_series
             current_step = self.current_step
-        query = f"INSERT INTO strike (position, rotation, result, step_number, series_id)\
-            VALUES (\'{json.dumps(position)}\', \'{json.dumps(rotation)}\', \"{result}\", {current_step}, \'{current_series}\')"
+        query = f"INSERT INTO strike (position, rotation, result, step_number, series_id, press_id)\
+            VALUES (\'{json.dumps(position)}\', \'{json.dumps(rotation)}\', \"{result}\", {current_step}, \'{current_series}\', {press_id})"
         print("query set")
         cur = self.conn.cursor()
         cur.execute(query)
         self.conn.commit()
         return True
         
-    def start_series(self, part_id: str, start_mesh: dict, target_mesh_id: int, hammer_id: int) -> bool:
+    def start_series(self, part_id: str, start_mesh: dict, target_mesh_id: int) -> bool:
         if part_id == None:
             part_id = str(uuid.uuid4())
             self.current_series = part_id
@@ -85,8 +87,8 @@ class DBMS:
         # Record the start of a series in the database 
         self.current_series = part_id
         self.current_step = 0 # Reset step counter
-        query = f"INSERT INTO part_series (id, start_mesh, target_mesh_id, hammer_id) VALUES \
-            (\'{self.current_series}\',\'{start_mesh}\', {target_mesh_id}, {hammer_id})"
+        query = f"INSERT INTO part_series (id, start_mesh, target_mesh_id) VALUES \
+            (\'{self.current_series}\',\'{start_mesh}\', {target_mesh_id})"
         cur =self.conn.cursor()
         cur.execute(query)
         self.conn.commit()
@@ -128,12 +130,13 @@ class DBMS:
 
     def get_series(self, id:str) -> 'list[dict[str,object]]':
         # Get all series
+        print(id)
         query = f"SELECT start_mesh FROM part_series WHERE id = \'{id}\'"
         cur =self.conn.cursor()
         cur.execute(query)
         start = cur.fetchone()
 
-        query = f"SELECT result, position, rotation FROM strike WHERE series_id = \'{id}\' ORDER BY step_number"
+        query = f"SELECT result, position, rotation, press_id FROM strike WHERE series_id = \'{id}\' ORDER BY step_number"
         cur =self.conn.cursor()
         cur.execute(query)
         series = cur.fetchall()
@@ -148,12 +151,12 @@ class DBMS:
         series_ids = cur.fetchall()
         return series_ids
         
-    def get_hammer_used(self) -> 'PressInfo':
-        # Get the hammer used in the current series
-        query = f"SELECT hammer_id FROM part_series WHERE id = \'{self.current_series}\'"
-        cur =self.conn.cursor()
-        cur.execute(query)
-        hammer_id = cur.fetchone()
-        return self.get_hammer(hammer_id[0])
+    # def get_hammer_used(self) -> 'PressInfo':
+    #     # Get the hammer used in the current series
+    #     query = f"SELECT hammer_id FROM part_series WHERE id = \'{self.current_series}\'"
+    #     cur =self.conn.cursor()
+    #     cur.execute(query)
+    #     hammer_id = cur.fetchone()
+    #     return self.get_presses(hammer_id[0])
 
     

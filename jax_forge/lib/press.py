@@ -27,10 +27,10 @@ class Press:
         press_direction = onp.array(press_info.direction)/onp.linalg.norm(press_info.direction).tolist()
         displacement_vec = [displacement*i for i in press_direction]
         mesh_points_tf = transform_points(mesh.vtk.points,rotation,translation)
-        press_points = onp.array([[press_info.size_x,press_info.size_y,0.],
-                                  [-press_info.size_x,press_info.size_y,0.],
-                                  [-press_info.size_x,-press_info.size_y,0.],
-                                  [press_info.size_x,-press_info.size_y,0.]]
+        press_points = onp.array([[press_info.width,press_info.height,0.],
+                                  [-press_info.width,press_info.height,0.],
+                                  [-press_info.width,-press_info.height,0.],
+                                  [press_info.width,-press_info.height,0.]]
                                   )/2.
 
         rot,_ = Rotation.align_vectors([[0.,0.,1.]],[displacement_vec])

@@ -12,7 +12,7 @@ from jax_forge.lib.press_info import PressInfo
 from jax_forge.lib.mesh_tools import MeshContainer
 
 class Press:
-    # TODO: fix edge case for concave meshes
+    # TODO: fix edge case for concave presses
     def __init__(self,
                  mesh: 'MeshContainer',
                  translation: 'list', 

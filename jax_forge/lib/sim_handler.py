@@ -3,7 +3,6 @@ import logging,warnings,time
 import threading
 import atexit
 
-
 from jax_forge.lib.press import Press
 from jax_forge.lib.plasticity_sim import PlasticitySim
 from jax_forge.lib.plasticity import Plasticity
@@ -12,6 +11,10 @@ from jax_forge.lib.thermal_mechanical_sim import ThermalMechanicalSim
 
 from jax_forge.lib.mesh_tools import MeshContainer
 from jax_forge.lib.press_info import PressInfo
+
+from jax_forge.plotting.vtk_plotting import create_gif
+
+import numpy as onp
 
 class SimulationHandler:
     #All paramaters necessary but option at the time of construction
@@ -42,7 +45,6 @@ class SimulationHandler:
         else:
             self.problem = Plasticity(self.jax_mesh,vec=3,dim=3)
 
-
     def __wait_for_setup(self):
         while self.problem is None:
             time.sleep(0.1)
@@ -64,6 +66,20 @@ class SimulationHandler:
     def swap_press(self, press_info: PressInfo):
         self.press_info = press_info
 
+    def get_custom_plasticity_dirichlet_bc_info(self):
+        vecs = [0,1,2]
+        displacements = onp.zeros((len(vecs),self.mesh.vtk.points.shape[0],self.mesh.vtk.points.shape[1]))
+        checks = onp.repeat(onp.isclose(self.mesh.vtk.points[...,0],min(self.mesh.vtk.points[...,0]),atol=1e-5)[onp.newaxis,...],len(vecs),axis=0)
+        return [checks,vecs,displacements]
+    
+    def get_custom_thermal_dirichlet_bc_info(self):
+        vecs = [0]
+        temperature_differences = onp.zeros((1,self.mesh.vtk.points.shape[0],1))
+        checks = onp.full((1,self.mesh.vtk.points.shape[0]),False)
+        checks[0][onp.unique(self.mesh.extract_faces())] = True
+        return [checks,vecs,temperature_differences]
+
+    
     def execute_simulation(self,
                            force: float,
                            quaternion: 'list[float]',
@@ -79,7 +95,10 @@ class SimulationHandler:
             Press(self.mesh,translation_vector,quaternion,force,self.press_info),
             Press(self.mesh,translation_vector,quaternion,-force,self.press_info)
         ]
-        simulation = PlasticitySim(self.problem,presses,self.data_dir)
+        if type(self.problem) == ThermalMechanical:
+            simulation = ThermalMechanicalSim(self.problem,presses,self.mesh,self.data_dir,self.get_custom_plasticity_dirichlet_bc_info(),self.get_custom_thermal_dirichlet_bc_info())
+        elif type(self.problem) == Plasticity:
+            simulation = PlasticitySim(self.problem,presses,self.data_dir,self.get_custom_plasticity_dirichlet_bc_info())
         num_steps = int(force/step_size) if not step_size == 0 else 25
         for i in range(num_steps):
             print(f"STEP {i+1}")
@@ -123,10 +142,11 @@ class SimulationHandler:
             Press(self.mesh,translation_vector,quaternion,force,self.press_info),
             Press(self.mesh,translation_vector,quaternion,-force,self.press_info)
         ]
+
         if type(self.problem) == ThermalMechanical:
-            simulation = ThermalMechanicalSim(self.problem,presses,self.mesh,self.data_dir)
+            simulation = ThermalMechanicalSim(self.problem,presses,self.mesh,self.data_dir,self.get_custom_plasticity_dirichlet_bc_info(),self.get_custom_thermal_dirichlet_bc_info())
         elif type(self.problem) == Plasticity:
-            simulation = PlasticitySim(self.problem,presses,self.data_dir)
+            simulation = PlasticitySim(self.problem,presses,self.data_dir,self.get_custom_plasticity_dirichlet_bc_info())
         #--------------------------SIMULATION--------------------------
         start_time = time.time()
         i=0

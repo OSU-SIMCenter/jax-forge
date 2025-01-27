@@ -11,7 +11,7 @@ from jax_forge.lib.plasticity import Plasticity
 import copy
 
 class PlasticitySim:
-    def __init__(self,problem:'Plasticity',presses:'list[Press]',data_dir:'str|None'):
+    def __init__(self,problem:'Plasticity',presses:'list[Press]',data_dir:'str|None',custom_dirichlet_bc_info:'list|None'):
         self.problem = problem
         self.presses = presses
         self.data_dir = data_dir
@@ -20,8 +20,9 @@ class PlasticitySim:
         self.res_vals = []
         #self.avg_stresses = []
         self.step = 0
+        self.custom_dirichlet_bc_info = custom_dirichlet_bc_info
 
-    def get_dirichlet_bc_info_and_predicted_displacements(self):
+    def get_dirichlet_bc_info_and_predicted_displacements(self,custom_dirichlet_bc_info=None):
         predicted_displacements = onp.copy(self.sol_list[0])
         combined_displacements = onp.repeat(predicted_displacements[onp.newaxis,...],3,axis=0)
         combined_checks = onp.zeros(combined_displacements[...,0].shape,dtype=bool)
@@ -31,6 +32,21 @@ class PlasticitySim:
             combined_displacements[press.vecs] += displacements
             combined_checks[press.vecs] = onp.array([combined_checks[press.vecs],
                                                      onp.repeat(checks[onp.newaxis,...],len(press.vecs),axis=0)]).any(axis=0)
+        
+        # print("BEFORE")
+        # print(combined_displacements)
+        # print(combined_checks)
+
+        if custom_dirichlet_bc_info:
+            custom_checks = custom_dirichlet_bc_info[0];custom_vecs = custom_dirichlet_bc_info[1];custom_displacements = custom_dirichlet_bc_info[2]
+            combined_displacements_custom_vecs = combined_displacements[custom_vecs]
+            combined_displacements_custom_vecs[custom_checks[custom_vecs]] = custom_displacements[custom_checks[custom_vecs]]
+            combined_displacements[custom_vecs] = combined_displacements_custom_vecs
+            combined_checks[custom_vecs] = onp.array([combined_checks[custom_vecs],custom_checks[custom_vecs]]).any(axis=0)
+        
+        # print("HERE")
+        # print(combined_checks)
+        # print(combined_displacements)
 
         # print("COMBINED_CHECKS")
         # any_checks = combined_checks.any(axis=0)
@@ -62,12 +78,14 @@ class PlasticitySim:
         if save_path: save_sol(problem.fe,sol_list[0],save_path)
         return problem,sol_list,res_val,None
 
-    def update(self,dirichlet_bc_info=False,predicted_displacements=False):
+    def update(self,custom_dirichlet_bc_info=None):
         save_path = os.path.join(self.data_dir,f'u_{self.step+1:03d}.vtu') if self.data_dir else None
 
         start1 = time.time()
-        if not dirichlet_bc_info:
-            dirichlet_bc_info,predicted_displacements = self.get_dirichlet_bc_info_and_predicted_displacements()
+        if custom_dirichlet_bc_info:
+            dirichlet_bc_info,predicted_displacements = self.get_dirichlet_bc_info_and_predicted_displacements(custom_dirichlet_bc_info)
+        else:
+            dirichlet_bc_info,predicted_displacements = self.get_dirichlet_bc_info_and_predicted_displacements(self.custom_dirichlet_bc_info)
         print(f"DirichletBCInfo: {time.time()-start1}")
 
         start2 = time.time()

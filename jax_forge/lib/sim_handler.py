@@ -67,18 +67,35 @@ class SimulationHandler:
         self.press_info = press_info
 
     def get_custom_plasticity_dirichlet_bc_info(self):
+        # vecs = [x,y,z]
+        # dimension(s) bcs is/are applied to
+        #
+        # displacements = [[[x,y,z],[x,y,z],[x,y,z]...(num_points)],
+        #                  [[x,y,z],[x,y,z],[x,y,z]...(num_points)],
+        #                  [[x,y,z],[x,y,z],[x,y,z]...(num_points)]]
+        # there is not really a great reason to have 3 rows for this,
+        # so all three of the rows above should be the same
+        #
+        # checks = [[true,false,true,false...(num_points)],
+        #           [false,true,true,false...(num_points)],
+        #           [true,false,false,false...(num_points)]]
+        # determines if the point at the index should have the boundary condition applied to it,
+        # rows may be different if bcs are applied to different dimensions (x,y,or z)
         vecs = [0,1,2]
-        displacements = onp.zeros((len(vecs),self.mesh.vtk.points.shape[0],self.mesh.vtk.points.shape[1]))
-        checks = onp.repeat(onp.isclose(self.mesh.vtk.points[...,0],min(self.mesh.vtk.points[...,0]),atol=1e-5)[onp.newaxis,...],len(vecs),axis=0)
+        displacements = onp.zeros((len(vecs),self.mesh.vtk.points.shape[0],self.mesh.vtk.points.shape[1])) # 3 x num_points x 3
+        checks = onp.repeat(onp.isclose(self.mesh.vtk.points[...,0],min(self.mesh.vtk.points[...,0]),atol=1e-5)[onp.newaxis,...],len(vecs),axis=0) # 3 x num_points
         return [checks,vecs,displacements]
     
     def get_custom_thermal_dirichlet_bc_info(self):
+        # vecs = [temp]
+        # temperature_differences = [t1,t2,t3...(num_points)]
+        # difference from base/room temperature, 0 = no change (room temp)
+        # checks = [false,true,false,false...(num_points)]
         vecs = [0]
         temperature_differences = onp.zeros((1,self.mesh.vtk.points.shape[0],1))
         checks = onp.full((1,self.mesh.vtk.points.shape[0]),False)
         checks[0][onp.unique(self.mesh.extract_faces())] = True
         return [checks,vecs,temperature_differences]
-
     
     def execute_simulation(self,
                            force: float,

@@ -64,13 +64,9 @@ class PlasticitySim:
     
     def run_simulation_step(self,problem,dirichlet_bc_info,initial_guess,save_path=None):
         problem.fe.update_Dirichlet_boundary_conditions(dirichlet_bc_info)
-        # petsc_options = {
-        #     'ksp_type': 'cg',
-        #     'pc_type': 'jacobi'
-        # }
-        #sol_list,res_val = solver(problem,initial_guess=initial_guess,use_petsc=True,petsc_options=petsc_options)
         solver_options = {'petsc_solver': {'ksp_type': 'cg', 'pc_type': 'jacobi'}, 'initial_guess': initial_guess}
-        #sol_list,res_val = solver(problem,initial_guess=initial_guess,use_petsc=True,petsc_options=petsc_options)
+        #solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
+        #solver_options = {'initial_guess': initial_guess}
         sol_list,res_val = solver(problem,solver_options=solver_options)
         
         #problem.update_stress_strain(sol_list[0])

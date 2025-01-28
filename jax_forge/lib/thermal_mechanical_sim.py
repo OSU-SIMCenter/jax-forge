@@ -12,7 +12,13 @@ from jax_forge.lib.mesh_tools import MeshContainer
 import copy
 
 class ThermalMechanicalSim:
-    def __init__(self, problem: 'ThermalMechanical', presses: 'list[Press]', mesh:'MeshContainer', data_dir: 'str|None'):
+    def __init__(
+            self, problem: 'ThermalMechanical',
+            presses: 'list[Press]',
+            mesh:'MeshContainer',
+            data_dir: 'str|None',
+            custom_plasticity_dirichlet_bc_info:'list|None',
+            custom_thermal_dirichlet_bc_info:'list|None'):
         self.problem = problem
         self.presses = presses
         self.surface_inds = onp.unique(mesh.extract_faces())
@@ -24,10 +30,11 @@ class ThermalMechanicalSim:
         self.res_vals = []
         #self.avg_stresses = []
         self.dt = 0.1
-
         self.step = 0
+        self.custom_plasticity_dirichlet_bc_info = custom_plasticity_dirichlet_bc_info
+        self.custom_thermal_dirichlet_bc_info = custom_thermal_dirichlet_bc_info
 
-    def get_plasticity_dirichlet_bc_info_and_predicted_displacements(self):
+    def get_plasticity_dirichlet_bc_info_and_predicted_displacements(self,custom_plasticity_dirichlet_bc_info=None):
         predicted_displacements = onp.copy(self.sol_list[0])
         combined_displacements = onp.repeat(predicted_displacements[onp.newaxis,...],3,axis=0)
         combined_checks = onp.zeros(combined_displacements[...,0].shape,dtype=bool)
@@ -37,6 +44,21 @@ class ThermalMechanicalSim:
             combined_displacements[press.vecs] += displacements
             combined_checks[press.vecs] = onp.array([combined_checks[press.vecs],
                                                      onp.repeat(checks[onp.newaxis,...],len(press.vecs),axis=0)]).any(axis=0)
+
+        # print("BEFORE")
+        # print(combined_displacements)
+        # print(combined_checks)
+
+        if custom_plasticity_dirichlet_bc_info:
+            custom_checks = custom_plasticity_dirichlet_bc_info[0];custom_vecs = custom_plasticity_dirichlet_bc_info[1];custom_displacements = custom_plasticity_dirichlet_bc_info[2]
+            combined_displacements_custom_vecs = combined_displacements[custom_vecs]
+            combined_displacements_custom_vecs[custom_checks[custom_vecs]] = custom_displacements[custom_checks[custom_vecs]]
+            combined_displacements[custom_vecs] = combined_displacements_custom_vecs
+            combined_checks[custom_vecs] = onp.array([combined_checks[custom_vecs],custom_checks[custom_vecs]]).any(axis=0)
+        
+        # print("HERE")
+        # print(combined_checks)
+        # print(combined_displacements)
 
         # print("COMBINED_CHECKS")
         # print(combined_checks.shape)
@@ -55,10 +77,16 @@ class ThermalMechanicalSim:
 
         return get_dirichlet_bc_info(self.problem.mesh[0].points,combined_checks,combined_displacements),predicted_displacements
     
-    def get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(self):
+    def get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(self,custom_thermal_dirichlet_bc_info=None):
         checks = onp.full((1,self.problem.mesh[1].points.shape[0]),False)
         checks[0][self.surface_inds] = True
         temperature_differences = onp.zeros(checks.shape)[...,onp.newaxis]
+
+        if custom_thermal_dirichlet_bc_info:
+            custom_checks = custom_thermal_dirichlet_bc_info[0];custom_vecs = custom_thermal_dirichlet_bc_info[1];custom_temperature_differences = custom_thermal_dirichlet_bc_info[2]
+            temperature_differences[custom_checks[0]] = custom_temperature_differences[0][custom_checks[0]]
+            checks[custom_checks[0]] = custom_checks[0][custom_checks[0]]
+
         predicted_temperature_differences = onp.copy(self.sol_list[1])
         predicted_temperature_differences[checks[0]] = temperature_differences[0][checks[0]]
 
@@ -74,15 +102,20 @@ class ThermalMechanicalSim:
 
         return get_dirichlet_bc_info(self.problem.mesh[1].points,checks,temperature_differences,vecs=[0]),predicted_temperature_differences
 
-    def update(self,dirichlet_bc_info=False,initial_guess=False):
+    def update(self,custom_plasticity_dirichlet_bc_info=None,custom_thermal_dirichlet_bc_info=None):
         save_path = os.path.join(self.data_dir,f'u_{self.step+1:03d}.vtu') if self.data_dir else None
 
         start1 = time.time()
-        if not dirichlet_bc_info:
-            plasticity_dirichlet_bc_info,predicted_displacements = self.get_plasticity_dirichlet_bc_info_and_predicted_displacements()
-            thermal_dirichlet_bc_info,predicted_temperature_differences = self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences()
-            dirichlet_bc_info = [plasticity_dirichlet_bc_info,thermal_dirichlet_bc_info]
-            initial_guess = [predicted_displacements,predicted_temperature_differences]
+        if custom_plasticity_dirichlet_bc_info:
+            plasticity_dirichlet_bc_info,predicted_displacements = self.get_plasticity_dirichlet_bc_info_and_predicted_displacements(custom_plasticity_dirichlet_bc_info)
+        else:
+            plasticity_dirichlet_bc_info,predicted_displacements = self.get_plasticity_dirichlet_bc_info_and_predicted_displacements(self.custom_plasticity_dirichlet_bc_info)
+        if custom_thermal_dirichlet_bc_info:
+            thermal_dirichlet_bc_info,predicted_temperature_differences = self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(custom_thermal_dirichlet_bc_info)
+        else:
+             thermal_dirichlet_bc_info,predicted_temperature_differences = self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(self.custom_thermal_dirichlet_bc_info)
+        dirichlet_bc_info = [plasticity_dirichlet_bc_info,thermal_dirichlet_bc_info]
+        initial_guess = [predicted_displacements,predicted_temperature_differences]
         print(f"DirichletBCInfo: {time.time()-start1}")
 
         start2 = time.time()
@@ -104,10 +137,11 @@ class ThermalMechanicalSim:
         problem.set_params([self.sol_list[0],self.sol_list[1],self.dt])
         problem.fes[0].update_Dirichlet_boundary_conditions(dirichlet_bc_info[0])
         problem.fes[1].update_Dirichlet_boundary_conditions(dirichlet_bc_info[1])
-        #solver_options = {'petsc_solver': {'ksp_type': 'cg', 'pc_type': 'jacobi'}, 'initial_guess': initial_guess}
+        solver_options = {'petsc_solver': {'ksp_type': 'cg', 'pc_type': 'jacobi'}, 'initial_guess': initial_guess}
         #solver_options = {'petsc_solver': {'ksp_type': 'bcgsl', 'pc_type': 'ilu'}, 'initial_guess': initial_guess}
         #solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
-        solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
+        #solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
+        #solver_options = {'initial_guess': initial_guess}
         sol_list,res_val = solver(problem,solver_options)
         #problem.update_stress_strain(sol_list[0])
         #avg_stress = problem.compute_avg_stress()

@@ -10,9 +10,10 @@ from jax_forge.jax_fem import logger
 from jax_forge.jax_fem.generate_mesh import get_meshio_cell_type
 
 
-def save_sol(fe, sol, sol_file, cell_infos=None, point_infos=None):
+def save_sol(fe, sol, sol_file, presses=None, cell_infos=None, point_infos=None):
     cell_type = get_meshio_cell_type(fe.ele_type)
     sol_dir = os.path.dirname(sol_file)
+    
     os.makedirs(sol_dir, exist_ok=True)
     out_mesh = meshio.Mesh(points=fe.points, cells={cell_type: fe.cells})
     out_mesh.point_data['sol'] = onp.array(sol, dtype=onp.float32)
@@ -27,7 +28,13 @@ def save_sol(fe, sol, sol_file, cell_infos=None, point_infos=None):
             name, data = point_info
             assert len(data) == len(sol), "point data wrong shape!"
             out_mesh.point_data[name] = onp.array(data, dtype=onp.float32)
+
     out_mesh.write(sol_file)
+    if presses is not None:
+        press_path = os.path.splitext(sol_file)[0]
+        print("hello world")
+        print(presses[0].points,dir(presses[0]))
+        onp.savez(press_path,presses=[onp.array(press.points) for press in presses])
 
 
 def modify_vtu_file(input_file_path, output_file_path):

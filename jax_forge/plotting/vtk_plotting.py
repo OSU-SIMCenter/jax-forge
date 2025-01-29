@@ -2,16 +2,6 @@ import pyvista as pv
 import numpy as np
 import os
 
-def make_press(press_frame_info,frame):
-
-    press_mesh = pv.Plane(center=((0,0,1)),
-                        direction=(0, 0, 1),
-                        i_size=2 * .5,
-                        j_size=2 * .5,
-                        i_resolution=1,
-                        j_resolution=1)
-    return(press_mesh)
-
 def simple_mesh_plot(geo_path=None,mesh=None):
 
     assert mesh or geo_path is not None
@@ -64,42 +54,64 @@ def surface_mesh_plot(geo_path=None,surface_mesh=None):
     # Display the plot
     plotter.show()  
 
-#simple range check
-def create_gif(in_path,out_path,name="animation.gif",negative=False,press_info=False):
-    out_path=os.path.join(out_path,name)
+
+def create_gif(in_path, out_path, name="animation.gif",plot_presses=False):
+    out_path = os.path.join(out_path, name)
+    
+    # Get both VTK and NPZ files
     vtk_files = [f for f in os.listdir(in_path) if f.endswith('.vtu')]
-    vtk_files.sort()  
+    npz_files = [f for f in os.listdir(in_path) if f.endswith('.npz')]
+    print(npz_files)
+    vtk_files.sort()
+    npz_files.sort()
+    
     plotter = pv.Plotter(off_screen=True)
     
-    def plot_frame(vtk_file,plotter,press_mesh=False):
+    def plot_frame(vtk_file, npz_file, plotter):
+        # Read and process the main mesh
         mesh = pv.read(os.path.join(in_path, vtk_file))
         mesh.set_active_scalars('sol')
         modified_mesh = mesh.copy()
-        modified_mesh.points+=mesh['sol']
-        plotter.add_mesh(modified_mesh,show_edges=True)
-        if press_mesh:
-            plotter.add_mesh(press_mesh, color='red', opacity=0.5)  # Add press_mesh to the plotter
+        modified_mesh.points += mesh['sol']
+        plotter.add_mesh(modified_mesh, show_edges=True)
+        
+        # Load and plot press points if NPZ file exists
+        if plot_presses:
+            faces = np.array([4,0,1,2,3])
+            press_data = np.load(os.path.join(in_path, npz_file))
+            press_1_points = press_data['presses'][0]
+            press_1_mesh = pv.PolyData(press_1_points,faces=faces)
+            plotter.add_mesh(press_1_mesh, color='lightblue', opacity=0.7, point_size=10)
+            press_2_points = press_data['presses'][1]
+            press_2_mesh = pv.PolyData(press_2_points,faces=faces)
+            plotter.add_mesh(press_2_mesh, color='lightblue', opacity=0.7, point_size=10)
+            
+            press_data.close()
+        
         plotter.show_axes()
         plotter.show_grid()
-        plotter.view_isometric(negative=negative)
+        plotter.view_isometric(negative=False)
         plotter.render()
-        plotter.write_frame()  
+        plotter.write_frame()
         plotter.clear()
-
-    #delay in ms
+    
     plotter.open_gif(out_path)
-    for i,vtk_file in enumerate(vtk_files):
-        if press_info:
-            plot_frame(vtk_file, plotter,press_mesh=make_press(press_info,frame = i+1))
+    
+    # Iterate through files
+    for vtk_file in vtk_files:
+        npz_file = vtk_file.replace('.vtu', '.npz')
+        if npz_file in npz_files:
+            plot_frame(vtk_file, npz_file, plotter)
         else:
-            plot_frame(vtk_file, plotter)
+            plot_frame(vtk_file, None, plotter)
+    
     plotter.close()
 
 if __name__ == "__main__":
     #folder_path = 'demos/plasticity/data/vtk'
-    in_path = './data/runs/run_003'
+    in_path = 'data/runs/run_072'
     out_path = in_path
-    create_gif(in_path,out_path)
+    create_gif(in_path,out_path,plot_presses=True)
 
 # for vtk_file in vtk_files:
 #     mesh = pv.read(os.path.join(folder_path,vtk_file))

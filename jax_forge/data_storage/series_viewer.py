@@ -31,13 +31,13 @@ def get_tool_mesh(mesh, translation, rotation, press_info: PressInfo, num_presse
     max_points = max(vals)
     #get plane mesh
     offset = press_dir * 0.01
-    planes.append(pv.Plane(center=press_dir*max_points +offset, 
+    planes.append(pv.Plane(center=press_dir * max_points + offset,
                      direction=press_info.direction, 
-                     i_size=press_info.height, 
+                     i_size=press_info.height,
                      j_size=press_info.width))
     if num_presses == 2:
         min_points = min(vals)
-        planes.append(pv.Plane(center=press_dir*min_points- offset, 
+        planes.append(pv.Plane(center=press_dir * min_points - offset, 
                         direction=press_info.direction, 
                         i_size=press_info.height, 
                         j_size=press_info.width))

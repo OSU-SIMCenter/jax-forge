@@ -71,7 +71,7 @@ class PlasticitySim:
         
         #problem.update_stress_strain(sol_list[0])
         #avg_stress = problem.compute_avg_stress()
-        if save_path: save_sol(problem.fe,sol_list[0],save_path)
+        if save_path: save_sol(problem.fe,sol_list[0],save_path,presses=self.presses)
         return problem,sol_list,res_val,None
 
     def update(self,custom_dirichlet_bc_info=None):

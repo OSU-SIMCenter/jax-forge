@@ -4,3 +4,5 @@ venv
 .devcontainer
 *.egg-info
 __pycache__
+tmp.obj
+.DS_Store

@@ -17,7 +17,6 @@ https://arxiv.org/abs/2212.00964
 conda env create -n ENVNAME -f environment.yml
 conda activate ENVNAME
 
-cd jax_fem
 pip install -e . #Installs jax-fem as jax_fem from pyproject.toml
 
 #If using GPU

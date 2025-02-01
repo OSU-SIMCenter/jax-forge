@@ -32,8 +32,6 @@ def save_sol(fe, sol, sol_file, presses=None, cell_infos=None, point_infos=None)
     out_mesh.write(sol_file)
     if presses is not None:
         press_path = os.path.splitext(sol_file)[0]
-        print("hello world")
-        print(presses[0].points,dir(presses[0]))
         onp.savez(press_path,presses=[onp.array(press.points) for press in presses])
 
 

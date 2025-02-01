@@ -107,25 +107,114 @@ def create_gif(in_path, out_path, name="animation.gif",plot_presses=False):
     
     plotter.close()
 
-if __name__ == "__main__":
-    #folder_path = 'demos/plasticity/data/vtk'
-    in_path = 'data/runs/run_072'
-    out_path = in_path
-    create_gif(in_path,out_path,plot_presses=True)
-
-# for vtk_file in vtk_files:
-#     mesh = pv.read(os.path.join(folder_path,vtk_file))
-#     sol_values = mesh['sol']
-#     print(mesh.points)
-#     print(sol_values)
-#     print("Original Points Statistics:")
-#     print("Range X:", np.ptp(mesh.points[:, 0]))
-#     print("Range Y:", np.ptp(mesh.points[:, 1]))
-#     print("Range Z:", np.ptp(mesh.points[:, 2]))
-
-#     print("Sol Data Statistics:")
-#     print("Range X:", np.ptp(sol_values[:, 0]))
-#     print("Range Y:", np.ptp(sol_values[:, 1]))
-#     print("Range Z:", np.ptp(sol_values[:, 2]))
+def create_combined_gif(run_folders, out_path, name="sequence.gif", plot_presses=False):
+    """
+    Create a combined GIF from multiple run folders with multiple viewing angles.
+    Shows isometric view and views along each axis.
     
-#     break
+    Parameters:
+    run_folders (list): List of paths to the run folders
+    out_path (str): Output directory path
+    name (str): Name of the output GIF file
+    plot_presses (bool): Whether to plot press points
+    """
+    out_path = os.path.join(out_path, name)
+    
+    # Create subplot layout with 2x2 grid
+    plotter = pv.Plotter(shape=(2, 2), off_screen=True)
+    plotter.open_gif(out_path)
+
+    # Get all files from each run folder and sort them
+    all_vtk_files = []
+    all_npz_files = []
+    
+    for run_folder in run_folders:
+        vtk_files = [os.path.join(run_folder, f) 
+                    for f in os.listdir(run_folder) 
+                    if f.endswith('.vtu')]
+        npz_files = [os.path.join(run_folder, f) 
+                    for f in os.listdir(run_folder) 
+                    if f.endswith('.npz')]
+        
+        vtk_files.sort()
+        npz_files.sort()
+        
+        all_vtk_files.extend(vtk_files)
+        all_npz_files.extend(npz_files)
+
+    def setup_subplot(plotter, index, camera_position, title):
+        """Helper function to set up each subplot with consistent settings"""
+        plotter.subplot(index)
+        plotter.show_axes()
+        plotter.show_grid()
+        plotter.camera_position = camera_position
+        plotter.add_text(title, position='upper_left', font_size=10)
+
+    def plot_frame(vtk_file, npz_file, plotter):
+        # Read and process the main mesh
+        mesh = pv.read(vtk_file)
+        mesh.set_active_scalars('sol')
+        modified_mesh = mesh.copy()
+        modified_mesh.points += mesh['sol']
+
+        # Set up each view
+        # Isometric view
+        setup_subplot(plotter, 0, 'isometric', 'Isometric')
+        plotter.add_mesh(modified_mesh, show_edges=True)
+
+        # Top view (looking down Z)
+        setup_subplot(plotter, 1, 'xy', 'Top (Z)')
+        plotter.add_mesh(modified_mesh, show_edges=True)
+
+        # Front view (looking down Y)
+        setup_subplot(plotter, 2, 'xz', 'Front (Y)')
+        plotter.add_mesh(modified_mesh, show_edges=True)
+
+        # Side view (looking down X)
+        setup_subplot(plotter, 3, 'yz', 'Side (X)')
+        plotter.add_mesh(modified_mesh, show_edges=True)
+
+        # Add press points if requested
+        if plot_presses and npz_file:
+            faces = np.array([4,0,1,2,3])
+            press_data = np.load(npz_file)
+            
+            for subplot_idx in range(4):
+                plotter.subplot(subplot_idx)
+                
+                press_1_points = press_data['presses'][0]
+                press_1_mesh = pv.PolyData(press_1_points, faces=faces)
+                plotter.add_mesh(press_1_mesh, color='lightblue', opacity=0.7, point_size=10)
+                
+                press_2_points = press_data['presses'][1]
+                press_2_mesh = pv.PolyData(press_2_points, faces=faces)
+                plotter.add_mesh(press_2_mesh, color='lightblue', opacity=0.7, point_size=10)
+            
+            press_data.close()
+
+        # Render and save frame
+        plotter.render()
+        plotter.write_frame()
+        
+        # Clear all subplots
+        for i in range(4):
+            plotter.subplot(i)
+            plotter.clear()
+
+    # Iterate through all files
+    for vtk_file in all_vtk_files:
+        npz_file = vtk_file.replace('.vtu', '.npz')
+        if npz_file in all_npz_files:
+            plot_frame(vtk_file, npz_file, plotter)
+        else:
+            plot_frame(vtk_file, None, plotter)
+
+    plotter.close()
+
+if __name__ == "__main__":
+    base_path = 'data/runs'
+    run_folders = [
+        os.path.join(base_path, f'run_{i:03d}') 
+        for i in range(1, 5+1)  # This will include runs 072, 073, 074
+    ]
+    create_combined_gif(run_folders, base_path,name="test.gif", plot_presses=True)

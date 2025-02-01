@@ -1,10 +1,10 @@
 from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_tools import MeshContainer
 from jax_forge.lib.press_info import PressInfo
-from jax_forge.plotting.vtk_plotting import create_gif
-import pyvista as pv
 import json
 import gmsh
+from scipy.spatial.transform import Rotation
+
 
 
 press_info = PressInfo(name='base',width=1,height=3,direction=[0,1,0])
@@ -20,30 +20,28 @@ sim_handler = SimulationHandler(press_info=press_info, mesh_data=mesh, setup_log
 gmsh.finalize()
 
 import numpy as np
-from math import cos, sin, pi, sqrt
 x_min = np.round(np.min(sim_handler.mesh.vtk.points[:,0],axis=-1),1)
 x_max = np.round(np.max(sim_handler.mesh.vtk.points[:,0],axis=-1),1)
 length = abs(x_max - x_min)
-num_hits = int(length // press_info.width)
+length_hits = int(length // press_info.width)
 print(f"Length of the cylinder is: {length}")
-print(f"Calulated num hits:  {num_hits}")
 
-translation_vectors = [[x,0,0] for x in np.linspace(x_min,x_max-press_info.width,num_hits)]
+#TODO adjust translation vectors after each hit? (after each set of translation hits) to account for deformed length
+translation_vectors = [[x,0,0] for x in np.linspace(x_min,x_max-press_info.width,length_hits)]
 
-from scipy.spatial.transform import Rotation
 
 # rotations = [[1,0,0,0],
 #               [sin(pi/8),0,0,cos(pi/8)]]
-#TODO change this to quaternions
-degrees = [45*(n-1) for x in range(1,4) for n in (2*x+1,2*x)]
-rotations =  [Rotation.from_euler('xyz',(d,0,0),degrees=True).as_quat() for d in degrees]
-
-for rotation in rotations:
-    for hit in translation_vectors:
-        new_mesh = sim_handler.execute_simulation_adaptive_step(
-            0.2, 
-            translation_vector=hit, 
-            quaternion=rotation)
+#TODO change this to quaternions e.g ^
+degrees = [45*(n-1) for x in range(1,3) for n in (2*x+1,2*x)] #90,45,180,135
+rotations = [Rotation.from_euler('xyz',(d,0,0),degrees=True).as_quat() for d in degrees]
+depths = [0.2,0.1]
+total_hits = len(translation_vectors) * len(rotations) * len(depths)
+print(f"Performing {total_hits} deformations.")
+for d in depths:
+    for r in rotations:
+        for t in translation_vectors:
+            new_mesh = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
 
         # print('plotting...')
-        create_gif(in_path=sim_handler.data_dir,out_path=sim_handler.data_dir,plot_presses=True)
+        # create_gif(in_path=sim_handler.data_dir,out_path=sim_handler.data_dir,plot_presses=True)

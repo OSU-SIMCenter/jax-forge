@@ -12,7 +12,6 @@ from jax_forge.lib.thermal_mechanical_sim import ThermalMechanicalSim
 from jax_forge.lib.mesh_tools import MeshContainer
 from jax_forge.lib.press_info import PressInfo
 
-from jax_forge.plotting.vtk_plotting import create_gif
 
 import numpy as onp
 
@@ -136,6 +135,8 @@ class SimulationHandler:
         #start setting up next problem
         threading.Thread(target=self.__setup_jax, daemon=True).start()
         return self.mesh
+    
+    #TODO we should change force -> displacement (?) - we will eventually want to actually allow a true Force
     def execute_simulation_adaptive_step(self,
                                          force: float,
                                          quaternion: 'list[float]',

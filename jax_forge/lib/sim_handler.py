@@ -18,7 +18,7 @@ import numpy as onp
 class SimulationHandler:
     #All paramaters necessary but option at the time of construction
     #Mesh data and hammer is required to be set before simulation can be run
-    def __init__(self,mesh_data=None,press_info=None,thermalMechanicalCoupling=False, setup_logging=True):
+    def __init__(self,mesh_data=None,press_info=None,thermalMechanicalCoupling=False, setup_logging=False):
         self.mesh: MeshContainer = mesh_data
         self.press_info: PressInfo = press_info
         self.thermalMechanicalCoupling = thermalMechanicalCoupling
@@ -181,8 +181,8 @@ class SimulationHandler:
             #simulation step
             try:
                 simulation.update()
-            except:
-                print("PETSC BLEW UP")
+            except Exception as e:
+                print(e)
                 step_size *= shrink_factor
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)

@@ -67,7 +67,6 @@ class DBMS:
             current_step = self.current_step
         query = f"INSERT INTO strike (position, rotation, result, step_number, series_id, press_id)\
             VALUES (\'{json.dumps(position)}\', \'{json.dumps(rotation)}\', \"{result}\", {current_step}, \'{current_series}\', {press_id})"
-        print("query set")
         cur = self.conn.cursor()
         cur.execute(query)
         self.conn.commit()

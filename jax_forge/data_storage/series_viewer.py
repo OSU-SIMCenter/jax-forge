@@ -89,27 +89,31 @@ def get_all():
     #connect to db
     db = DBMS()
     for series_id in db.get_series_ids():
-        print("getting series ", series_id)
-        strikes = db.get_series(series_id[0])
-        tool_meshes = []
-        part_meshes = []
-        if len(strikes) < 2:
-            print("not enough strikes")
-            print("--------------------------------")
-            continue
-        for strike in strikes:
-            #TODO: change db definition to use json or some other format for these arrays
-            m = strike[0].replace("'",'"')
-            translation = json.loads(strike[1])
-            rotation = json.loads(strike[2])
-            press = db.get_presses(strike[3])
+        if not os.path.exists(series_id[0]+'.gif'):
+            visualize_series(series_id[0],db)
 
-            tm, pm = extract_meshes(json.loads(m), press, list(map(float, translation)), list(map(float, rotation)), num_presses=2)
-            tool_meshes.extend(tm)
-            part_meshes.extend(pm)
-        print("creating gif")
-        create_gif(part_meshes, tool_meshes, series_id[0]+'.gif', num_presses = 2)
+def visualize_series(series_id, db):
+    print("getting series ", series_id)
+    strikes = db.get_series(series_id)
+    tool_meshes = []
+    part_meshes = []
+    if len(strikes) < 1:
+        print("not enough strikes")
         print("--------------------------------")
+        return
+    for strike in strikes:
+        #TODO: change db definition to use json or some other format for these arrays
+        m = strike[0].replace("'",'"')
+        translation = json.loads(strike[1])
+        rotation = json.loads(strike[2])
+        press = db.get_presses(strike[3])
+
+        tm, pm = extract_meshes(json.loads(m), press, list(map(float, translation)), list(map(float, rotation)), num_presses=2)
+        tool_meshes.extend(tm)
+        part_meshes.extend(pm)
+    print("creating gif")
+    create_gif(part_meshes, tool_meshes, series_id+'.gif', num_presses = 2)
+    print("--------------------------------")
         
 if __name__ == "__main__":
     gmsh.initialize()

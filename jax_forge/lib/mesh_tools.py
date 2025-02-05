@@ -128,11 +128,19 @@ class MeshContainer:
             cells=[("triangle", final_faces)]
         )
 
-    def get_volumetric(self, mesh_density=3, refinement_factor=1.25):
+    def get_volumetric_(self, mesh_density=1.5, refinement_factor=1.25, min_element_size=0.02):
         stl_path = "tmp.stl"
         vtk_path = "tmp.vtk"
         self.obj.write(stl_path)
         gmsh.open(stl_path)
+        
+        # Calculate model bounds to determine appropriate minimum element size
+        bounds = gmsh.model.getBoundingBox(-1, -1)
+        model_size = max(bounds[3]-bounds[0], bounds[4]-bounds[1], bounds[5]-bounds[2])
+        
+        # Set minimum element size to be no smaller than 1/500 of model size if not specified
+        if min_element_size is None:
+            min_element_size = model_size / 500.0
         
         angle = 2
         forceParametrizablePatches = 0
@@ -148,21 +156,136 @@ class MeshContainer:
         gmsh.model.geo.addVolume([surfLoop])
         gmsh.model.geo.synchronize()
         
+        # Set up size field with minimum size control
         field = gmsh.model.mesh.field.add("MathEval")
-        gmsh.model.mesh.field.setString(field, "F", str(mesh_density))
+        gmsh.model.mesh.field.setString(field, "F", str(max(mesh_density, min_element_size)))
         gmsh.model.mesh.field.setAsBackgroundMesh(field)
 
-        gmsh.option.setNumber("Mesh.CharacteristicLengthFactor", 1 / refinement_factor)
-        gmsh.option.setNumber("Mesh.Algorithm3D", 1)
+        # Limit refinement factor to prevent over-refinement
+        actual_refinement = min(refinement_factor, 4.0)
+        gmsh.option.setNumber("Mesh.CharacteristicLengthFactor", 1 / actual_refinement)
+        
+        # Basic mesh generation settings
+        gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay 3D
         gmsh.option.setNumber("Mesh.Optimize", 1)
         gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
         
+        # Quality controls that work across GMSH versions
+        #gmsh.option.setNumber("Mesh.AngleToleranceFactor", 0.6)  # More tolerant angle criterion
+        gmsh.option.setNumber("Mesh.ElementOrder", 1)  # Linear elements
+        gmsh.option.setNumber("Mesh.SecondOrderLinear", 0)  # Better for plasticity
+        gmsh.option.setNumber("Mesh.MinimumCirclePoints", 8)
+        
+        # Generate the mesh
         gmsh.model.mesh.generate(3)
         
         gmsh.write(vtk_path)
         self.vtk = meshio.read(vtk_path)
         os.remove(vtk_path)
         os.remove(stl_path)
+
+    def get_volumetric(self, mesh_density=1.5, refinement_factor=2, force_delaunay=False):
+        stl_path = "tmp.stl"
+        vtk_path = "tmp.vtk"
+        self.obj.write(stl_path)
+        gmsh.open(stl_path)
+        
+        # Get model bounds
+        bounds = gmsh.model.getBoundingBox(-1, -1)
+        model_size = max(bounds[3]-bounds[0], bounds[4]-bounds[1], bounds[5]-bounds[2])
+        print(f"Model size: {model_size}")
+        
+        # Surface handling
+        angle = 5
+        forceParametrizablePatches = 0
+        includeBoundary = 1
+        curveAngle = 180
+        gmsh.model.mesh.classifySurfaces(angle * math.pi / 180, includeBoundary,
+                                        forceParametrizablePatches, curveAngle * math.pi / 180)
+        gmsh.model.mesh.createGeometry()
+        
+        s = gmsh.model.getEntities(2)
+        gmsh.model.geo.synchronize()
+        surfLoop = gmsh.model.geo.addSurfaceLoop([i[1] for i in s])
+        volume_tag = gmsh.model.geo.addVolume([surfLoop])
+        gmsh.model.geo.synchronize()
+        
+        # Size field setup
+        base_field = gmsh.model.mesh.field.add("MathEval")
+        base_size = mesh_density * (1 / refinement_factor)
+        gmsh.model.mesh.field.setString(base_field, "F", str(base_size))
+        gmsh.model.mesh.field.setAsBackgroundMesh(base_field)
+        
+        # Common mesh settings
+        gmsh.option.setNumber("Mesh.CharacteristicLengthFromCurvature", 1)
+        gmsh.option.setNumber("Mesh.CharacteristicLengthFromPoints", 1)
+        gmsh.option.setNumber("Mesh.CharacteristicLengthFactor", 1 / refinement_factor)
+        gmsh.option.setNumber("Mesh.ElementOrder", 1)
+        gmsh.option.setNumber("Mesh.Optimize", 1)
+        gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
+        gmsh.option.setNumber("Mesh.Smoothing", 100)
+        
+        # Try HXT first unless Delaunay is forced
+        if not force_delaunay:
+            try:
+                print("Attempting mesh generation with HXT...")
+                gmsh.option.setNumber("Mesh.Algorithm3D", 10)  # HXT
+                gmsh.model.mesh.generate(3)
+                print("HXT meshing successful")
+            except Exception as e:
+                print(f"HXT meshing failed: {str(e)}")
+                print("Falling back to Delaunay...")
+                gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay
+                gmsh.model.mesh.generate(3)
+        else:
+            print("Using Delaunay mesher as requested...")
+            gmsh.option.setNumber("Mesh.Algorithm3D", 1)
+            gmsh.model.mesh.generate(3)
+        
+        # Multi-stage optimization
+        for _ in range(3):
+            gmsh.model.mesh.optimize("Netgen")
+            gmsh.model.mesh.optimize("Gmsh")
+        
+        gmsh.write(vtk_path)
+        self.vtk = meshio.read(vtk_path)
+        
+        # Calculate quality metrics
+        elements = self.vtk.cells_dict["tetra"]
+        points = self.vtk.points
+        volumes = []
+        aspect_ratios = []
+        
+        for tet in elements:
+            verts = points[tet]
+            edges = verts[1:] - verts[0]
+            volume = abs(np.dot(edges[0], np.cross(edges[1], edges[2]))) / 6
+            volumes.append(volume)
+            
+            edge_lengths = np.sqrt(np.sum(edges**2, axis=1))
+            max_edge = np.max(edge_lengths)
+            min_edge = np.min(edge_lengths)
+            if min_edge > 0:
+                aspect_ratio = max_edge / min_edge
+                aspect_ratios.append(aspect_ratio)
+        
+        stats = {
+            'num_elements': len(elements),
+            'avg_aspect_ratio': float(np.mean(aspect_ratios)),
+            'max_aspect_ratio': float(np.max(aspect_ratios)),
+            'volume_ratio': float(np.max(volumes)/np.min(volumes))
+        }
+        
+        print(f"\nMesh Quality Metrics:")
+        print(f"Number of elements: {stats['num_elements']}")
+        print(f"Average aspect ratio: {stats['avg_aspect_ratio']:.3f}")
+        print(f"Maximum aspect ratio: {stats['max_aspect_ratio']:.3f}")
+        print(f"Volume ratio (max/min): {stats['volume_ratio']:.3f}")
+        
+        os.remove(vtk_path)
+        os.remove(stl_path)
+        
+        return stats
 
     def extract_faces(self):
         tets = self.vtk.get_cells_type("tetra")

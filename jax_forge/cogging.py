@@ -9,21 +9,22 @@ import gmsh
 import uuid
 
 db = DBMS()
-part_id = str(uuid.uuid4())
+series_id = str(uuid.uuid4())
 #We want to use the press definitions in the database.
 #Helps us reconstruct the hit later
 press_id = 2
 press_info = db.get_presses(press_id)
 
 #Next, create a mesh object. #TODO define mesh specs allowed (.stl, .vtk, .json etc.)
-mesh_path ='jax_forge/sample_mesh/cylindrical/large.json'
+mesh_path ='jax-forge/jax_forge/sample_mesh/cylindrical/large.json'
 with open(mesh_path, 'r') as file:
     gmsh.initialize()
     gmsh.option.setNumber("General.Verbosity", 0)
     mesh = MeshContainer(json.load(file), is_surface=True, is_json=True)
     gmsh.finalize()
     #Once the part is loaded start a series in the db
-    db.start_series(id, file.read(),0)
+    print('Starting series:',series_id)
+    db.start_series(series_id, file.read(),0)
 
 # Last, create a simulation handler
 sim_handler = SimulationHandler(press_info=press_info, mesh_data=mesh, setup_logging=True) # setting this to true is breaking things for some users
@@ -47,11 +48,11 @@ total_hits = len(translation_vectors) * len(rotations) * len(depths)
 print(f"Performing {total_hits} deformations.")
 for d in depths:
     for r in rotations:
-        for t in translation_vectors:
+        for t in translation_vectors[::-1]:
             new_mesh = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
             final_meshes = sim_handler.get_unity_result()
             db.record_action(list(t), list(r), final_meshes, press_id)
 #Plot the series using database informtion
-visualize_series(part_id, db)
+visualize_series(series_id, db)
 
 

@@ -12,11 +12,15 @@ class DBMS:
         self.current_series = None
         self.conn = sqlite3.connect(files[0], check_same_thread=False)
 
-
     def __del__(self):
         self.conn.close()
         print('Database connection closed.')
 
+    '''
+    Returns the most recent mesh definition from the database
+
+    :return: JSON result from the last strike. 
+    '''
     def get_mesh(self) -> 'dict[str,object]':
         # Get mesh data from the database 
         if self.current_series is None:
@@ -35,6 +39,12 @@ class DBMS:
                 mesh = cur.fetchone()
                 return mesh[0]
         
+    '''
+    Retuns the JSON deinition of the target mesh
+
+    :param [mesh_id]: The id referencing the mesh in the database
+    :reuturn: JSON definition of target mesh, represents obj 
+    '''
     def get_target_mesh(self, mesh_id: int) -> 'dict[str,object]':
         print("getting target mesh with id ", mesh_id)
         # Get mesh data from the database 
@@ -53,7 +63,16 @@ class DBMS:
 
         press = PressInfo(press[1], press[2], press[3], json.loads(press[4]))
         return press
-        
+    '''
+    Records a simulation hit to the database
+
+    :param [position]: array [x,y,z] representing the translation applied
+    :param [rotation]: array [x,y,z,w] representing the quaternion applied
+    :param [result]: the resulting array from the strike (current uses simulation_handler.get_unity_result())
+    :param [press_id]: the id correcsponding to the definition of the press in the database
+    :param [current_series]: OPTIONAL, not needed if part was set up correctly, id will be storted in the DBMS object
+    :param [current_step]: OPTIONAL, not needed if part was set up correctly, id will be storted in the DBMS object
+    '''
     def record_action(self,
                       position: 'list[int]',
                       rotation: 'list[int]', 
@@ -71,7 +90,14 @@ class DBMS:
         cur.execute(query)
         self.conn.commit()
         return True
-        
+    
+    '''
+    Creates a new series in the database. All strikes will be associated with this series until start_series or swap_series is called again
+
+    :param [part_id]: A GUID (UUIDv4) that uniquely identified this series
+    :param [start_mesh]: JSON representation of the mesh
+    :param [target_mesh_id]: ID corresponding to target mesh in the database (0 if none) 
+    '''
     def start_series(self, part_id: str, start_mesh: dict, target_mesh_id: int) -> bool:
         if part_id == None:
             part_id = str(uuid.uuid4())
@@ -92,7 +118,12 @@ class DBMS:
         cur.execute(query)
         self.conn.commit()
         return True
-        
+
+    '''
+    Method to end series and post score
+
+    :param [score]: Value to update score field in database for this current series
+    '''
     def end_series(self, score: float) -> bool:
         # Record the end of a series in the database 
         query = f"UPDATE part_series SET score = {score} WHERE id = \'{self.current_series}\'"
@@ -100,7 +131,14 @@ class DBMS:
         cur.execute(query)
         self.conn.commit()
         return True
-    def undo_strike(self):
+    
+    '''
+    Removed the last strike from the database and returns new base mesh. If there are no hits,
+    starting mesh will be returned, otherwise it will be the resulting mesh from the previous strike
+    
+    :return: Dictionary representation of new mesh to use
+    '''
+    def undo_strike(self) -> dict:
         # Undo the last strike in the database
         query = f"DELETE FROM strike WHERE series_id = \'{self.current_series}\' AND step_number = {self.current_step}"
         cur =self.conn.cursor()
@@ -117,6 +155,12 @@ class DBMS:
         mesh = cur.fetchone()
         return mesh[0]
 
+    '''
+    Changes active series
+
+    :param [series_id]: The id of the series you want to switch to:
+    :return: JSON representation of most recent mesh from new series
+    '''
     def swap_series(self, series_id: str):
         # Swap to a different series
         print("swapping to series ", series_id)
@@ -127,35 +171,45 @@ class DBMS:
         cur.execute(query)
         self.current_step = cur.fetchone()[0]
 
+    '''
+    Returns all strikes associated with series 
+
+    :param [id]: The id of the series you want to retrive
+    :return: list of dictionaries where each in list represens a strike (key = attribute name, value = value) 
+    '''
     def get_series(self, id:str) -> 'list[dict[str,object]]':
         # Get all series
-        print(id)
-        query = f"SELECT start_mesh FROM part_series WHERE id = \'{id}\'"
-        cur =self.conn.cursor()
-        cur.execute(query)
-        start = cur.fetchone()
-
         query = f"SELECT result, position, rotation, press_id FROM strike WHERE series_id = \'{id}\' ORDER BY step_number"
         cur =self.conn.cursor()
         cur.execute(query)
-        series = cur.fetchall()
+        result = cur.fetchall()
+        series = []
+        for strike in result:
+
+            step = {
+                #JSON requires double quotes, however db will sometimes save as single quotes causing code to crash
+                'result': str(strike[0].replace("'",'"')),
+                'translation': list(map(float,json.loads(strike[1]))),
+                'rotation': list(map(float,json.loads(strike[2]))),
+                'press_object': self.get_presses(strike[3])
+            } 
+            series.append(step)
         
         return  series
-        
+    
+    '''
+    Returns a list of all series ids available in the database
+
+    :return: List of ids
+    '''
     def get_series_ids(self):
         # Get all series ids
         query = f"SELECT id FROM part_series"
         cur =self.conn.cursor()
         cur.execute(query)
-        series_ids = cur.fetchall()
+        result = cur.fetchall()
+        series_ids = []
+        for id in result:
+            series_ids.append(id[0])
         return series_ids
         
-    # def get_hammer_used(self) -> 'PressInfo':
-    #     # Get the hammer used in the current series
-    #     query = f"SELECT hammer_id FROM part_series WHERE id = \'{self.current_series}\'"
-    #     cur =self.conn.cursor()
-    #     cur.execute(query)
-    #     hammer_id = cur.fetchone()
-    #     return self.get_presses(hammer_id[0])
-
-    

@@ -155,7 +155,10 @@ class SimulationHandler:
         timeout: int = 300
 
         step_size = initial_step_size
+
         flattened_vertices = []
+        displacements = []
+
         presses = [
             Press(self.mesh,translation_vector,quaternion,force,self.press_info),
             Press(self.mesh,translation_vector,quaternion,-force,self.press_info)
@@ -200,7 +203,7 @@ class SimulationHandler:
                         return {
                             "Vertices": [-1.],
                             "Triangles": [-1],
-                            "Steps": -1
+                            "Steps": [-1]
                         }
                     second_chance = True
                 print(f"Reducing step size to {step_size}")
@@ -208,6 +211,7 @@ class SimulationHandler:
                 simulation.presses[1].update_displacement_magnitude(step_size)
                 continue 
             covered_displacement += step_size
+            displacements.append(step_size)
             second_chance = False
             if res_val < 1 and step_size < max_step_size - 0.0001:
                 step_size *= growth_factor
@@ -215,20 +219,19 @@ class SimulationHandler:
                 #increase step size
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)
-            i += 1
 
             #update mesh
             self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]   
             self.mesh.get_surface()       
             flattened_vertices.extend(self.mesh.serialize_obj()["Vertices"])
+            i+=1
 
         result_surface_mesh = self.mesh.serialize_obj()
         self.unity_result = {
             "Vertices": flattened_vertices,
             "Triangles": result_surface_mesh["Triangles"],
-            "Steps": i
+            "Steps": displacements
         }
-
         #start setting up next problem
         threading.Thread(target=self.__setup_jax, daemon=True).start()
 

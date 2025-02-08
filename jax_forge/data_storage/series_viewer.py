@@ -50,7 +50,8 @@ def extract_meshes(combined_meshes: dict, press_info, translation=[0,0,0], rotat
     print("extracting strike")
     part_meshes = []
     tool_meshes = []
-    point_arrays = np.array(combined_meshes['Vertices']).reshape(combined_meshes['Steps'],-1).tolist()
+    steps = len(combined_meshes['Steps'])
+    point_arrays = np.array(combined_meshes['Vertices']).reshape(steps,-1).tolist()
     for points_arr in point_arrays:
         mesh = MeshContainer({'Vertices':points_arr, 'Triangles':combined_meshes["Triangles"]}, is_surface=True, standalone=True)
         planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
@@ -85,12 +86,135 @@ def create_gif(meshes, planes,name="animation.gif", num_presses = 1):
             plot_frame(i, plotter)
     plotter.close()
 
+def create_combined(meshes,planes,name='animation.gif', plot_presses = True,out_path=''):
+    out_path = os.path.join(out_path, name)
+
+    # Create custom layout
+    shape = (2, 2)  # 2 by 2 grid
+    # Make top row larger than bottom row
+    row_weights = [1.5, 1]
+    # Make left column larger than right column
+    col_weights = [1.5, 1]
+    # Groups define the subplots
+    groups = [
+        (0, 0),  # Isometric view in top-left
+        (0, 1),  # X view in top-right
+        (1, 0),  # Y view in bottom-left
+        (1, 1),  # Z view in bottom-right
+    ]
+    
+    plotter = pv.Plotter(shape=shape, row_weights=row_weights, col_weights=col_weights, 
+                        groups=groups, window_size=(1200, 1000), off_screen=True,border=True)
+    plotter.open_gif(out_path)
+    # Calculate global bounds from all meshes
+    print("Calculating global bounds...")
+    all_bounds = []
+    part_meshes = []
+    for part in meshes:
+        fname = 'tmp.obj'
+        part.obj.write(fname)
+        mesh = pv.read(fname)
+        os.remove(fname)  
+        part_meshes.append(mesh)
+        all_bounds.append(mesh.bounds)
+  
+    # Get the min/max bounds across all frames
+    global_bounds = np.array(all_bounds)
+    min_bounds = np.min(global_bounds[:, ::2], axis=0)  # Get min x,y,z
+    max_bounds = np.max(global_bounds[:, 1::2], axis=0)  # Get max x,y,z
+    global_center = (min_bounds + max_bounds) / 2
+    
+    # Calculate camera distance based on global bounds
+    diagonal = np.linalg.norm(max_bounds - min_bounds)
+    camera_distance = diagonal * 1.5  # Adjust this multiplier as needed
+
+
+    def plot_frame(part_mesh, press_mesh, plotter, frame_number, total_frames):
+        # Create frame counter text
+        frame_text = f"Frame: {frame_number}/{total_frames}"
+
+        # Set up each view using subplot indices (0,0), (0,1), (1,0), (1,1)
+        # Isometric view
+        plotter.subplot(0,0)
+        plotter.show_grid()
+        plotter.view_isometric()
+        plotter.camera.position = (global_center[0] + camera_distance/1.3,
+                            global_center[1] + camera_distance/1.3,
+                            global_center[2] + camera_distance/1.3)
+        plotter.camera.focal_point = global_center
+        plotter.add_text('Isometric', position='upper_left', font_size=10)
+        plotter.add_text(frame_text, position='upper_right', font_size=10)
+        plotter.add_mesh(part_mesh, show_edges=True,show_scalar_bar=False)
+
+        # Side view (looking down X)
+        plotter.subplot(0, 1)
+        plotter.view_yz()
+        plotter.camera.position = (global_center[0] + camera_distance*1.3, global_center[1], global_center[2])
+        plotter.camera.focal_point = global_center
+        plotter.add_text('Side (X)', position='upper_left', font_size=10)
+        plotter.add_mesh(part_mesh, show_edges=True,show_scalar_bar=False)
+
+
+        # Front view (looking down Y)
+        plotter.subplot(1,0)
+        plotter.view_xz()
+        plotter.camera.position = (global_center[0], global_center[1] + camera_distance, global_center[2])
+        plotter.camera.focal_point = global_center
+        plotter.add_text('Front (Y)', position='upper_left', font_size=10)
+        plotter.add_mesh(part_mesh, show_edges=True,show_scalar_bar=False)
+
+        # Top view (looking down Z)
+        plotter.subplot(1,1)
+        plotter.view_xy()
+        plotter.camera.position = (global_center[0], global_center[1], global_center[2] + camera_distance)
+        plotter.camera.focal_point = global_center
+        plotter.add_text('Top (Z)', position='upper_left', font_size=10)
+        plotter.add_mesh(part_mesh, show_edges=True,show_scalar_bar=False)
+
+
+        # Set consistent zoom for all views
+        for i in range(2):
+            for j in range(2):
+                plotter.subplot(i, j)
+                plotter.set_focus(global_center)
+                plotter.reset_camera_clipping_range()
+
+
+        # Add press points if requested
+        if plot_presses and press_mesh:
+            for i in range(2):
+                for j in range(2):
+                    plotter.subplot(i, j)
+                    plotter.add_mesh(press_mesh[0], color='lightblue', opacity=0.7, point_size=10)
+                    plotter.add_mesh(press_mesh[1], color='lightblue', opacity=0.7, point_size=10)
+            
+        # Render and save frame
+        plotter.render()
+        plotter.write_frame()
+        
+        # Clear all subplots
+        for i in range(2):
+            for j in range(2):
+                plotter.subplot(i, j)
+                actors_to_remove = list(plotter.renderer.actors.values())
+                for actor in actors_to_remove:
+                    plotter.renderer.remove_actor(actor)
+          
+    # Iterate through all files
+    total_frames = len(part_meshes)
+    for idx, mesh in enumerate(part_meshes):
+        print(f"Processing frame {idx+1}/{total_frames}")
+        plot_frame(mesh, planes[idx], plotter, idx+1, total_frames)
+
+
+    plotter.close()
+
 def get_all():
     #connect to db
     db = DBMS()
     for series_id in db.get_series_ids():
-        if not os.path.exists(series_id[0]+'.gif'):
-            visualize_series(series_id[0],db)
+        if not os.path.exists(series_id+'.gif'):
+            visualize_series(series_id,db)
 
 def visualize_series(series_id, db):
     print("getting series ", series_id)
@@ -103,16 +227,15 @@ def visualize_series(series_id, db):
         return
     for strike in strikes:
         #TODO: change db definition to use json or some other format for these arrays
-        m = strike[0].replace("'",'"')
-        translation = json.loads(strike[1])
-        rotation = json.loads(strike[2])
-        press = db.get_presses(strike[3])
-
-        tm, pm = extract_meshes(json.loads(m), press, list(map(float, translation)), list(map(float, rotation)), num_presses=2)
+        tm, pm = extract_meshes(json.loads(strike['result']),
+                                strike['press_object'],
+                                strike['translation'],
+                                strike['rotation'],
+                                num_presses=2)
         tool_meshes.extend(tm)
         part_meshes.extend(pm)
     print("creating gif")
-    create_gif(part_meshes, tool_meshes, series_id+'.gif', num_presses = 2)
+    create_combined(part_meshes, tool_meshes, series_id+'.gif')
     print("--------------------------------")
         
 if __name__ == "__main__":

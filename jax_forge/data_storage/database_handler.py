@@ -213,3 +213,11 @@ class DBMS:
             series_ids.append(id[0])
         return series_ids
         
+if __name__ == "__main__":
+    db = DBMS()
+    #Note requires series to already be in the database
+    #Try running the cogging example first
+    series_ids = db.get_series_ids()
+    print(series_ids)
+    strikes = db.get_series(id="444896cc-cb15-4f52-b806-afab77dfd7c6")
+    print(strikes)

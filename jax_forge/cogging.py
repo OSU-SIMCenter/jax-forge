@@ -7,6 +7,7 @@ import numpy as np
 import json
 import gmsh
 import uuid
+import glob
 
 db = DBMS()
 series_id = str(uuid.uuid4())
@@ -18,7 +19,9 @@ press_info = db.get_presses(press_id)
 print(f"Building press with (w x h) {press_info.width,press_info.height}")
 
 #Next, create a mesh object. #TODO define mesh specs allowed (.stl, .vtk, .json etc.)
-mesh_path ='/home/josh/Documents/coding_projects/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/large.json'
+file_pattern = f"**/cylindrical/large.json"
+files = glob.glob(file_pattern, recursive=True)
+mesh_path = files[0]
 with open(mesh_path, 'r') as file:
     gmsh.initialize()
     gmsh.option.setNumber("General.Verbosity", 0)

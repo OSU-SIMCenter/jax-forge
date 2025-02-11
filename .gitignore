@@ -1,4 +1,7 @@
+/build
 /data/runs
+/data/gifs
+/data/csv
 venv
 .venv
 .devcontainer

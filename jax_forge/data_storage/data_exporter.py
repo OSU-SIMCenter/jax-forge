@@ -1,13 +1,12 @@
-
 from scipy.spatial.transform import Rotation
 from jax_forge.lib.press_info import PressInfo
 from jax_forge.lib.mesh_tools import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
+import csv
+from pathlib import Path
 import pyvista as pv
 import numpy as np
-import os
 import gmsh
-import meshio
 import json
 
 def transform_points(points,quaternion,translation_vector):
@@ -84,81 +83,77 @@ def find_plane_neighbors(plane):
     
     # Remove duplicates
     for i in neighbors:
-        neighbors[i] = list(set(neighbors[i]))
+        neighbors[i] = [int(n) for n in list(set(neighbors[i]))]
     return neighbors
 def export_to_csv(planes, meshes, series_id):
     """
-    Export plane and mesh data to CSV files.
-    
+    Export plane and mesh data to CSV files, including point movement distances between frames.
     Args:
         planes: List of pyvista plane objects for each frame
         meshes: List of custom mesh container objects for each frame
         series_id: Identifier for the series
-    
     Data format:
-    Counter, Node#, Neighbor list, X, Y, Z, Node type
+        Counter, Node#, Neighbor list, X, Y, Z, Node type, Distance_from_prev_frame
     """
     import csv
-    import os
+    import numpy as np
     from pathlib import Path
-    
-    # Create directory safely
-    output_dir = Path(f"series_{series_id}")
+
+    output_dir = Path("data/csv", f"series_{series_id}")
     output_dir.mkdir(exist_ok=True)
-    
-    # Get neighbors for the first frame (since mesh topology doesn't change)
     mesh_neighbors = find_plane_neighbors(meshes[0])
-    
+
+    # Store previous frame points
+    prev_points = {'plane1': None, 'plane2': None, 'mesh': None}
+
+    def calculate_distance(current_point, prev_point):
+            if prev_point is None:
+                return (0.0,0.0,0.0),0.0  # First frame has no previous point
+            displacement = prev_point - current_point
+            distance = np.sqrt(np.sum((displacement) ** 2))
+            return tuple(displacement), distance
+
+    def write_points_to_csv(writer, points, neighbors, 
+                            prev_points_key, point_type, counter, counter_start=None):
+        """Helper function to write a set of points with their data"""
+        current_counter = counter_start if counter_start is not None else counter
+        
+        for point_idx, point in enumerate(points):
+            displacement, distance = calculate_distance(point, 
+                                       None if prev_points[prev_points_key] is None 
+                                       else prev_points[prev_points_key][point_idx])
+            writer.writerow([
+                counter,
+                counter,
+                str(neighbors[point_idx]).replace(' ', ''),
+                *point,
+                point_type,
+                f"{displacement[0]:.6f},{displacement[1]:.6f},{displacement[2]:.6f}",
+                f"{distance:.6f}"
+            ])
+
+            if counter_start is None:
+                current_counter += 1
+        
+        prev_points[prev_points_key] = points.copy()
+        return counter
+
     # Process each frame
     for frame_idx, (frame_planes, frame_mesh) in enumerate(zip(planes, meshes)):
         output_file = output_dir / f"frame_{frame_idx}.csv"
-        
-        # Get plane neighbors for both planes
         plane1_neighbors = find_plane_neighbors(frame_planes[0])
         plane2_neighbors = find_plane_neighbors(frame_planes[1])
-        
+        counter = 0
         with open(output_file, 'w', newline='') as csvfile:
             writer = csv.writer(csvfile)
-            # Write header
-            writer.writerow(['Counter', 'Node', 'Neighbors', 'X', 'Y', 'Z', 'ID'])
+            writer.writerow(['Counter', 'Node', 'Neighbors', 'X', 'Y', 'Z', 'ID', 'displacement_from_prev_frame','distance_from_prev_frame'])
             
-            # Write tool (plane) data
-            global_counter = 0
+            # Process planes
+            write_points_to_csv(writer, frame_planes[0].points, plane1_neighbors, 'plane1', 1, counter)
+            write_points_to_csv(writer, frame_planes[1].points, plane2_neighbors, 'plane2', 1, counter)
             
-            # Process first plane
-            for point_idx, point in enumerate(frame_planes[0].points):
-                neighbors = plane1_neighbors[point_idx]
-                writer.writerow([
-                    global_counter,
-                    global_counter,
-                    str(neighbors).replace(' ', ''),  # Remove spaces for cleaner CSV
-                    *point,  # Unpack x,y,z coordinates
-                    1  # ID for plane
-                ])
-                global_counter += 1
-            
-            # Process second plane
-            for point_idx, point in enumerate(frame_planes[1].points):
-                neighbors = plane2_neighbors[point_idx]
-                writer.writerow([
-                    global_counter,
-                    global_counter,
-                    str(neighbors).replace(' ', ''),
-                    *point,
-                    1
-                ])
-                global_counter += 1
-            
-            # Write part (mesh) data
-            for point_idx, point in enumerate(frame_mesh.points):
-                neighbors = mesh_neighbors[point_idx]
-                writer.writerow([
-                    point_idx,
-                    point_idx,
-                    str(neighbors).replace(' ', ''),
-                    *point,
-                    2  # ID for mesh
-                ])
+            # Process mesh (using point_idx as counter)
+            write_points_to_csv(writer, frame_mesh.points, mesh_neighbors, 'mesh', 2, counter, counter_start=0)
 
 def main():
     #connect to db

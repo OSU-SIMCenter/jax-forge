@@ -86,7 +86,7 @@ def create_gif(meshes, planes,name="animation.gif", num_presses = 1):
             plot_frame(i, plotter)
     plotter.close()
 
-def create_combined(meshes,planes,name='animation.gif', plot_presses = True,out_path=''):
+def create_combined(meshes,planes,name='animation.gif', plot_presses = True,out_path="data/gifs"):
     out_path = os.path.join(out_path, name)
 
     # Create custom layout
@@ -185,8 +185,8 @@ def create_combined(meshes,planes,name='animation.gif', plot_presses = True,out_
             for i in range(2):
                 for j in range(2):
                     plotter.subplot(i, j)
-                    plotter.add_mesh(press_mesh[0], color='lightblue', opacity=0.7, point_size=10)
-                    plotter.add_mesh(press_mesh[1], color='lightblue', opacity=0.7, point_size=10)
+                    plotter.add_mesh(press_mesh[0], color='green', opacity=0.7, point_size=10)
+                    plotter.add_mesh(press_mesh[1], color='green', opacity=0.7, point_size=10)
             
         # Render and save frame
         plotter.render()

@@ -118,14 +118,34 @@ class MeshContainer:
         points = json["points"]
         cells = json["cells"]
         self.vtk = meshio.Mesh(points, {"tetra": cells})
+    
+    def __prune_unused_points(self, input_points, input_faces):
+        """
+        Removes unused points from the mesh and updates face indices accordingly.
+        
+        Args:
+            input_points: numpy array of points (n_points, 3)
+            input_faces: numpy array of face indices (n_faces, 3)
+        
+        Returns:
+            tuple: (pruned_points, pruned_faces)
+        """
+        original_shape = input_faces.shape
+        used_point_indices = input_faces.flatten()
+        unique_indices, inverse_mapping = np.unique(used_point_indices, return_inverse=True)
+        pruned_points = input_points[unique_indices]
+        pruned_faces = inverse_mapping.reshape(original_shape)
+        
+        return pruned_points, pruned_faces
 
     def get_surface(self, do_not_flip=False):
         surface_faces = self.extract_faces()
         oriented_faces = self.__orient_normals(surface_faces, do_not_flip)
         final_faces = self.__handle_concave_regions(oriented_faces)
+        pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, final_faces)
         self.obj = meshio.Mesh(
-            points=self.vtk.points,
-            cells=[("triangle", final_faces)]
+            points=pruned_points,
+            cells=[("triangle", pruned_faces)]
         )
 
     def get_volumetric_(self, mesh_density=1.5, refinement_factor=1.25, min_element_size=0.02):

@@ -15,6 +15,7 @@ def transform_points(points,quaternion,translation_vector):
 
 def untransform_points(points,quaternion,translation_vector):
     return Rotation.from_quat(quaternion).inv().apply(np.array(points)-translation_vector)
+
 def get_tool_mesh(mesh, translation, rotation, press_info: PressInfo, num_presses):
     planes = []
     directions = np.array([0,1,2])
@@ -35,13 +36,13 @@ def get_tool_mesh(mesh, translation, rotation, press_info: PressInfo, num_presse
     planes.append(pv.Plane(center=press_dir * max_points + offset,
                      direction=press_info.direction, 
                      i_size=press_info.height,
-                     j_size=press_info.width))
+                     j_size=press_info.width).triangulate())
     if num_presses == 2:
         min_points = min(vals)
         planes.append(pv.Plane(center=press_dir * min_points - offset, 
                         direction=press_info.direction, 
                         i_size=press_info.height, 
-                        j_size=press_info.width))
+                        j_size=press_info.width).triangulate())
     #rotate plane
     for plane in planes:
         plane.points = untransform_points(plane.points, rotation, translation)
@@ -56,64 +57,108 @@ def extract_meshes(combined_meshes: dict, press_info, translation=[0,0,0], rotat
     for points_arr in point_arrays:
         mesh = MeshContainer({'Vertices':points_arr, 'Triangles':combined_meshes["Triangles"]}, is_surface=True, standalone=True)
         planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
+        fname = 'tmp.obj'
+        mesh.obj.write(fname)
+        pv_mesh = pv.read(fname)
+        part_meshes.append(pv_mesh)
 
-        part_meshes.append(mesh)
         tool_meshes.append(planes)
     return tool_meshes, part_meshes
 
 
-def find_neighbors(mesh, type):
+def find_plane_neighbors(plane):
+    """Find neighbors for plane vertices based on their connectivity"""
     neighbors = {}
-    #find all points that are connected
-    for i in range(len(mesh.points)):
+    points = plane.points
+    # Initialize empty neighbor lists for each point
+    for i in range(len(points)):
         neighbors[i] = []
     
-    for c in mesh.cells_dict[type]:
-        cell = c.data
-        for i in range(len(cell)):
-            for j in range(len(cell)):
-                if i != j:
-                    neighbors[cell[i]].append(cell[j])
-    #remove duplicates
-    for i in range(len(mesh.points)):
+    # Get face connectivity from the plane
+    for cell in plane.faces.reshape(-1, 4):
+        if cell[0] == 3:  # triangle face
+            for i in range(1, 4):
+                for j in range(1, 4):
+                    if i != j:
+                        neighbors[cell[i]].append(cell[j])
+    
+    # Remove duplicates
+    for i in neighbors:
         neighbors[i] = list(set(neighbors[i]))
     return neighbors
-
 def export_to_csv(planes, meshes, series_id):
-    '''
-    each plane is in pyvista format
-    each mesh is in custom mesh container format
-
-    data format will be (counter), node#, neighbor list, x , y, z, Node type
-    '''
-    #get neighbors (since werDBMS("database_local.ini")e not remeshing, these stay the same for each frame)
-    pv.save_meshio("temp.obj", planes[0])
-    p = meshio.read("temp.obj")
-    plane_neighbors = find_neighbors(p, 'quad')
-    mesh_neighbors = find_neighbors(meshes[0].vtk, 'tetra')
-    os.makedirs(f"series_{series_id}")
-    for i in range(len(planes)):
-        fname = f"series_{series_id}/frame_{i}.csv"
-        with open(fname, "w") as file:
-            #header
-            file.write(",Node,Neighbors,X,Y,Z,ID\n")
-
-            #tool
-            counter = 0
-            for node in planes[i][0].points:
-                neighbors = plane_neighbors[counter]
-                file.write(f"{counter},{counter},{neighbors},{node[0]},{node[1]},{node[2]},1\n")
-                counter += 1
-            for node in planes[i][1].points:
-                neighbors = plane_neighbors[counter]
-                file.write(f"{counter},{counter},{neighbors},{node[0]},{node[1]},{node[2]},1\n")
-                counter += 1
-            #part
-            counter = 0
-            for node in meshes[i].vtk.points:
-                neighbors = mesh_neighbors[counter]
-                file.write(f"{counter},{counter},{neighbors},{node[0]},{node[1]},{node[2]},2\n")
-                counter += 1
+    """
+    Export plane and mesh data to CSV files.
+    
+    Args:
+        planes: List of pyvista plane objects for each frame
+        meshes: List of custom mesh container objects for each frame
+        series_id: Identifier for the series
+    
+    Data format:
+    Counter, Node#, Neighbor list, X, Y, Z, Node type
+    """
+    import csv
+    import os
+    from pathlib import Path
+    
+    # Create directory safely
+    output_dir = Path(f"series_{series_id}")
+    output_dir.mkdir(exist_ok=True)
+    
+    # Get neighbors for the first frame (since mesh topology doesn't change)
+    mesh_neighbors = find_plane_neighbors(meshes[0])
+    
+    # Process each frame
+    for frame_idx, (frame_planes, frame_mesh) in enumerate(zip(planes, meshes)):
+        output_file = output_dir / f"frame_{frame_idx}.csv"
+        
+        # Get plane neighbors for both planes
+        plane1_neighbors = find_plane_neighbors(frame_planes[0])
+        plane2_neighbors = find_plane_neighbors(frame_planes[1])
+        
+        with open(output_file, 'w', newline='') as csvfile:
+            writer = csv.writer(csvfile)
+            # Write header
+            writer.writerow(['Counter', 'Node', 'Neighbors', 'X', 'Y', 'Z', 'ID'])
+            
+            # Write tool (plane) data
+            global_counter = 0
+            
+            # Process first plane
+            for point_idx, point in enumerate(frame_planes[0].points):
+                neighbors = plane1_neighbors[point_idx]
+                writer.writerow([
+                    global_counter,
+                    global_counter,
+                    str(neighbors).replace(' ', ''),  # Remove spaces for cleaner CSV
+                    *point,  # Unpack x,y,z coordinates
+                    1  # ID for plane
+                ])
+                global_counter += 1
+            
+            # Process second plane
+            for point_idx, point in enumerate(frame_planes[1].points):
+                neighbors = plane2_neighbors[point_idx]
+                writer.writerow([
+                    global_counter,
+                    global_counter,
+                    str(neighbors).replace(' ', ''),
+                    *point,
+                    1
+                ])
+                global_counter += 1
+            
+            # Write part (mesh) data
+            for point_idx, point in enumerate(frame_mesh.points):
+                neighbors = mesh_neighbors[point_idx]
+                writer.writerow([
+                    point_idx,
+                    point_idx,
+                    str(neighbors).replace(' ', ''),
+                    *point,
+                    2  # ID for mesh
+                ])
 
 def main():
     #connect to db
@@ -139,12 +184,13 @@ def main():
                                     num_presses=2)
             tool_meshes.extend(tm)
             part_meshes.extend(pm)
-        export_to_csv(tool_meshes, part_meshes, series_id[0])
+        export_to_csv(tool_meshes, part_meshes, series_id)
         #export to csv
         print("--------------------------------")
         
 if __name__ == "__main__":
     gmsh.initialize()
+    gmsh.option.setNumber("General.Verbosity", 0)
     main()
     gmsh.finalize()
         

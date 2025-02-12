@@ -27,7 +27,6 @@ Volumetric mesh json format:
 }
 '''
 class MeshContainer:
-
     def __init__(self, mesh, is_json = True, is_surface = False, standalone = False):
         #gmsh.initialize()
         if(is_surface):

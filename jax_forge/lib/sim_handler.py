@@ -9,16 +9,16 @@ from jax_forge.lib.plasticity import Plasticity
 from jax_forge.lib.thermal_mechanical import ThermalMechanical
 from jax_forge.lib.thermal_mechanical_sim import ThermalMechanicalSim
 
-from jax_forge.lib.mesh_tools import MeshContainer
+from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.lib.press_info import PressInfo
 
 
 import numpy as onp
 
 class SimulationHandler:
-    #All paramaters necessary but option at the time of construction
-    #Mesh data and hammer is required to be set before simulation can be run
     def __init__(self,mesh_data=None,press_info=None,thermalMechanicalCoupling=False, setup_logging=False):
+        #All paramaters necessary but option at the time of construction
+        #Mesh data and hammer is required to be set before simulation can be run
         self.mesh: MeshContainer = mesh_data
         self.press_info: PressInfo = press_info
         self.thermalMechanicalCoupling = thermalMechanicalCoupling

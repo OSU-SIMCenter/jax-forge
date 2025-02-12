@@ -1,29 +1,29 @@
 import pyvista as pv
+import meshio
 import numpy as np
 import os
+import glob
+import gmsh
+import json
+from jax_forge.lib.sim_handler import SimulationHandler
+from jax_forge.lib.mesh_container import MeshContainer
 
 def simple_mesh_plot(geo_path=None,mesh=None):
-
-    assert mesh or geo_path is not None
-    if geo_path:
+    if geo_path is not None:
         vtk_mesh = pv.read(geo_path)
         vtk_mesh.set_active_scalars('sol')
-        sol_points = vtk_mesh['sol']
-    if mesh:
+    
+    if mesh is not None:
         vtk_mesh = pv.PolyData()
         vtk_mesh.points = mesh.points
         for cell_type, cells in mesh.cells_dict.items():
             cell_size = len(cells[0])    
             faces = np.hstack([[cell_size] + list(face) for face in cells])
         vtk_mesh.faces = faces 
-        sol_points = mesh.point_data['sol']
     
-    modified_mesh = vtk_mesh.copy()
-    modified_mesh.points+=sol_points
-    modified_mesh.plot(show_edges=True,  
-            show_axes=True,   
-            show_grid=True,   
-            color='white')
+    pl = pv.Plotter()
+    pl.add_mesh(mesh,color='blue',style='wireframe')
+    pl.show() 
 
 def surface_mesh_plot(geo_path=None,surface_mesh=None):
     """
@@ -277,13 +277,93 @@ def create_combined_gif(run_folders, out_path, name="sequence.gif", plot_presses
 
     plotter.close()
 
+def compare_misc_meshes():
+    #Next, create a mesh object. #TODO define mesh specs allowed (.stl, .vtk, .json etc.)
+    # file_pattern = f"**/TotemPole.obj"
+    # files = glob.glob(file_pattern, recursive=True)
+    # mesh_path = files[0]
+    # mesh = pv.read(mesh_path)
+
+   
+    file_pattern = f"**/cylindrical/large.json"
+    files = glob.glob(file_pattern, recursive=True)
+    mesh_path = files[0]
+    with open(mesh_path, 'r') as file:
+        gmsh.initialize()
+        gmsh.option.setNumber("General.Verbosity", 0)
+        mesh = MeshContainer(json.load(file), is_surface=True, is_json=True)
+        gmsh.finalize()
+    
+    mesh = pv.from_meshio(mesh.vtk)
+    pl = pv.Plotter()
+    pl.add_mesh(mesh,color='blue',style='wireframe')
+
+
+    next_mesh_path = "jax-forge/jax_forge/sample_mesh/scaled_totempole.obj"
+    with open(next_mesh_path, 'r') as file:
+        gmsh.initialize()
+        gmsh.option.setNumber("General.Verbosity", 0)
+        mesh = MeshContainer(meshio.read(next_mesh_path), is_surface=True, is_json=False)
+        gmsh.finalize()
+    
+    mesh = pv.from_meshio(mesh.vtk)
+    
+    pl.add_mesh(mesh,color='red',style='wireframe')
+    pl.show()
+
+def scale_mesh_to_mesh():
+    # Read TotemPole mesh
+    file_pattern = f"**/TotemPole.obj"
+    files = glob.glob(file_pattern, recursive=True)
+    # Scale TotemPole Mesh to Large Cylinder Mesh
+    # Read in Mesh with Pyvista
+    totem_mesh = pv.read("/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/TotemPole copy.obj")
+    current_volume = totem_mesh.volume
+  
+    
+    # Read in target mesh 
+    file_pattern = f"**/cylindrical/large.json"
+    files = glob.glob(file_pattern, recursive=True)
+    mesh_path = files[0]
+    with open(mesh_path, 'r') as file:
+        gmsh.initialize()
+        gmsh.option.setNumber("General.Verbosity", 0)
+        cyl_mesh = MeshContainer(json.load(file), is_surface=True, is_json=True)
+        gmsh.finalize()
+    cyl_mesh = pv.from_meshio(cyl_mesh.vtk)
+
+    # pl = pv.Plotter()
+    # pl.add_mesh(mesh,color='red',style='wireframe')
+    # pl.show()
+
+    target_volume = cyl_mesh.volume
+    print("Starting volume:",current_volume,target_volume)
+    scale_factor = (target_volume / current_volume) ** (1/3)
+    totem_mesh.points = totem_mesh.points * scale_factor
+    print("Final volume:",totem_mesh.volume)
+
+    # align meshes on x-axis
+    totem_mesh.points[:,0] -= np.min(totem_mesh.points[:,0]) - np.min(cyl_mesh.points[:,0])
+
+
+    pv.save_meshio("jax-forge/jax_forge/sample_mesh/scaled_totempole.obj",totem_mesh)
 
 
 if __name__ == "__main__":
-    base_path = 'data/runs'
-    run_folders = [
-        os.path.join(base_path, f'run_{i:03d}') 
-        for i in range(1,24+1)  # This will include runs 072, 073, 074
-    ]
-    print("found runs", run_folders)
-    create_combined_gif(run_folders, base_path,name="test.gif", plot_presses=True)
+    # base_path = 'data/runs'
+    # run_folders = [
+    #     os.path.join(base_path, f'run_{i:03d}') 
+    #     for i in range(1,24+1)  # This will include runs 072, 073, 074
+    # ]
+    # print("found runs", run_folders)
+    # create_combined_gif(run_folders, base_path,name="test.gif", plot_presses=True)
+
+ 
+
+    # pl.add_mesh(vtk_mesh,color='red',style='wireframe')
+    # pl.show() 
+
+    scale_mesh_to_mesh()
+    compare_misc_meshes()
+    # simple_mesh_plot(mesh=mesh.vtk)
+    

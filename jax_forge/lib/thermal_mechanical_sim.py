@@ -7,7 +7,7 @@ import time
 from jax_forge.lib.utilities import get_dirichlet_bc_info
 from jax_forge.lib.press import Press
 from jax_forge.lib.thermal_mechanical import ThermalMechanical
-from jax_forge.lib.mesh_tools import MeshContainer
+from jax_forge.lib.mesh_container import MeshContainer
 
 import copy
 

@@ -9,7 +9,7 @@ from shapely.geometry.polygon import Polygon
 from jax_forge.lib.utilities import transform_points, untransform_points
 
 from jax_forge.lib.press_info import PressInfo
-from jax_forge.lib.mesh_tools import MeshContainer
+from jax_forge.lib.mesh_container import MeshContainer
 
 class Press:
     # TODO: fix edge case for concave presses

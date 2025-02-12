@@ -1,5 +1,5 @@
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.lib.mesh_tools import MeshContainer
+from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.lib.press_info import PressInfo
 from scipy.spatial.transform import Rotation
 import pyvista as pv
@@ -239,7 +239,10 @@ def visualize_series(series_id, db):
     print("--------------------------------")
         
 if __name__ == "__main__":
-    gmsh.initialize()
-    gmsh.option.setNumber("General.Verbosity", 0)
-    get_all()
-    gmsh.finalize()
+    # gmsh.initialize()
+    # gmsh.option.setNumber("General.Verbosity", 0)
+    # get_all()
+    # gmsh.finalize()
+
+    db = DBMS()
+    visualize_series(series_id="c90e70e9-46f6-4968-bd51-2d98cd852e60",db=db)

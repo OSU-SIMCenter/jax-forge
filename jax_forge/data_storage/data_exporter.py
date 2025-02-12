@@ -113,30 +113,36 @@ def export_to_csv(planes, meshes, series_id):
             distance = np.sqrt(np.sum((displacement) ** 2))
             return tuple(displacement), distance
 
-    def write_points_to_csv(writer, points, neighbors, 
-                            prev_points_key, point_type, counter, counter_start=None):
-        """Helper function to write a set of points with their data"""
-        current_counter = counter_start if counter_start is not None else counter
+def write_points_to_csv(writer, points, neighbors, prev_points_key, point_type, counter, counter_start=None):
+    current_counter = counter_start if counter_start is not None else counter
+    
+    for point_idx, point in enumerate(points):
+        # Calculate node ID based on the type of point we're writing
+        if counter_start is not None:  # This is for mesh points
+            node_id = point_idx
+        else:  # This is for plane points
+            node_id = current_counter
+            
+        displacement, distance = calculate_distance(
+            point, 
+            None if prev_points[prev_points_key] is None else prev_points[prev_points_key][point_idx]
+        )
+        displacement_str = f"{displacement[0]:.6f},{displacement[1]:.6f},{displacement[2]:.6f}"
         
-        for point_idx, point in enumerate(points):
-            displacement, distance = calculate_distance(point, 
-                                       None if prev_points[prev_points_key] is None 
-                                       else prev_points[prev_points_key][point_idx])
-            writer.writerow([
-                counter,
-                counter,
-                str(neighbors[point_idx]).replace(' ', ''),
-                *point,
-                point_type,
-                f"{displacement[0]:.6f},{displacement[1]:.6f},{displacement[2]:.6f}",
-                f"{distance:.6f}"
-            ])
-
-            if counter_start is None:
-                current_counter += 1
-        
-        prev_points[prev_points_key] = points.copy()
-        return counter
+        writer.writerow([
+            current_counter,
+            node_id,  # Now correctly using node_id
+            str(neighbors[point_idx]).replace(' ', ''),
+            *point,
+            point_type,
+            f"{distance:.6f}",
+            displacement_str
+        ])
+        if counter_start is None:
+            current_counter += 1
+    
+    prev_points[prev_points_key] = points.copy()
+    return current_counter
 
     # Process each frame
     for frame_idx, (frame_planes, frame_mesh) in enumerate(zip(planes, meshes)):

@@ -6,11 +6,18 @@ import json
 
 
 class DBMS:
-    def __init__(self, database_name = "database"):
-        file_pattern = f"**/jax_forge/data_storage/{database_name}.db"
-        files = glob.glob(file_pattern, recursive=True)
-        self.current_series = None
-        self.conn = sqlite3.connect(files[0], check_same_thread=False)
+    def __init__(self, db_path=None, database_name = "database"):
+        if db_path is not None:
+            self.current_series = None
+            self.conn = sqlite3.connect(db_path, check_same_thread=False)
+        else:
+            file_pattern = f"**/jax_forge/data_storage/{database_name}.db"
+            files = glob.glob(file_pattern, recursive=True)
+            self.current_series = None
+            self.conn = sqlite3.connect(files[0], check_same_thread=False)
+
+            
+
 
     def __del__(self):
         self.conn.close()

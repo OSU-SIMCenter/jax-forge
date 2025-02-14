@@ -5,8 +5,8 @@ from scipy.spatial.transform import Rotation
 import pyvista as pv
 import numpy as np
 import os
-import gmsh
 import json
+from pathlib import Path
 
 def transform_points(points,quaternion,translation_vector):
     return Rotation.from_quat(quaternion).apply(points)+translation_vector
@@ -209,9 +209,7 @@ def create_combined(meshes,planes,name='animation.gif', plot_presses = True,out_
 
     plotter.close()
 
-def get_all():
-    #connect to db
-    db = DBMS()
+def get_all(db):
     for series_id in db.get_series_ids():
         if not os.path.exists(series_id+'.gif'):
             visualize_series(series_id,db)
@@ -237,12 +235,38 @@ def visualize_series(series_id, db):
     print("creating gif")
     create_combined(part_meshes, tool_meshes, series_id+'.gif')
     print("--------------------------------")
+
+# Get all GIF GUIDs from the directory
+def get_existing_gif_guids(gif_directory):
+    gif_guids = set()
+    for file in Path(gif_directory).glob('*.gif'):
+        # Remove .gif extension to get the GUID
+        guid = file.stem
+        gif_guids.add(guid)
+    return gif_guids
+
+# Function to process missing GUIDs
+def process_missing_guids(db_guids, existing_gif_guids):
+    missing_guids = list(set(db_guids) - existing_gif_guids)
+    return missing_guids
+
+
+
         
 if __name__ == "__main__":
+    db = DBMS(db_path="/Users/josh/coding_projects/local_forging_db/database.db")
+    series_ids = db.get_series_ids()
+
+
+    gif_directory = '/Users/josh/coding_projects/rl_proj/jax-forgeRL/data/gifs'
+    existing_guids = get_existing_gif_guids(gif_directory)
+    missing_guids = process_missing_guids(series_ids, existing_guids)
+    print(missing_guids)
     # gmsh.initialize()
     # gmsh.option.setNumber("General.Verbosity", 0)
-    # get_all()
+    # get_all(db)
     # gmsh.finalize()
+    #Josh Local DB Path
+    # test_guid = "32b24003-33fd-4796-ae6c-42c68e98aa5f"
 
-    db = DBMS()
-    visualize_series(series_id="c90e70e9-46f6-4968-bd51-2d98cd852e60",db=db)
+    [visualize_series(series_id=series_id,db=db) for series_id in missing_guids]

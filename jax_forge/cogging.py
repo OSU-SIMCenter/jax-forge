@@ -46,10 +46,10 @@ print(f"Starting length of the cylinder is: {length}")
 translation_vectors = [[x,0,0] for x in np.linspace(x_min,x_max-press_info.width,length_hits)][::-1]
 print(f"Performing the following translations in xyz {translation_vectors}")
 #alternating sequence of degrees e.g. 90,45,180,135
-degrees = [45*(n-1) for x in range(1,2) for n in (2*x+1,2*x)]
+degrees = [90*(n-1) for x in range(1,3) for n in (2*x+1,2*x)]
 print(f"Performing the following rotations in xyz {[(d,0,0) for d in degrees]}")
 rotations = [Rotation.from_euler('xyz',(d,0,0),degrees=True).as_quat() for d in degrees]
-depths = [0.05]
+depths = [0.1]
 total_hits = len(translation_vectors) * len(rotations) * len(depths)
 print(f"Performing {total_hits} deformations.")
 

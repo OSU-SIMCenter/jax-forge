@@ -219,6 +219,15 @@ class DBMS:
         for id in result:
             series_ids.append(id[0])
         return series_ids
+    
+    '''
+    Removes all series with no associated strikes
+    '''
+    def remove_empty(self):
+        query = f"DELETE FROM part_series WHERE id NOT IN (SELECT DISTINCT series_id FROM strike)"
+        cur =self.conn.cursor()
+        cur.execute(query)
+        self.conn.commit()
         
 if __name__ == "__main__":
     db = DBMS()

@@ -195,7 +195,7 @@ class SimulationHandler:
             if res_val > 1:
                 print("SIMULATION BLEW UP")
                 #reduce step size
-                print(f"RES_VAL: {res_val}")
+                # print(f"RES_VAL: {res_val}")
                 step_size *= shrink_factor
                 if step_size < min_step_size:
                     if second_chance:
@@ -206,7 +206,7 @@ class SimulationHandler:
                             "Steps": [-1]
                         }
                     second_chance = True
-                print(f"Reducing step size to {step_size}")
+                # print(f"Reducing step size to {step_size}")
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)
                 continue 
@@ -215,7 +215,7 @@ class SimulationHandler:
             second_chance = False
             if res_val < 1 and step_size < max_step_size - 0.0001:
                 step_size *= growth_factor
-                print(f"Increasing step size to {step_size}")
+                # print(f"Increasing step size to {step_size}")
                 #increase step size
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)

@@ -59,14 +59,15 @@ def execute_runs(db, configs, specific_sequence=None):
         sequence = configs[key]["position_configs"]
 
         # Calculate initial total deformations
-        length_hits = math.ceil(start_length / press_w) + 1
+        overlap_factor = 0.70
+        length_hits = math.ceil(start_length / overlap_factor*press_w)
         total_steps = length_hits * sum(len(strike["depths"]) * len(strike["rotations"] * 2) for strike in sequence)
 
         # step over by press width (20-30% overlap)
         # lengthening estimate by volumetric conservation
 
         # flip order for tool vs part convention
-        translations_queue = [[x, 0, 0] for x in np.linspace(x_min, x_max - press_w * 0.5, length_hits)][::-1]
+        translations_queue = [[x, 0, 0] for x in np.linspace(x_min, x_max - press_w * 0.75, length_hits)][::-1]
         last_growth_checkpoint = start_length
 
         steps_completed = 0
@@ -83,17 +84,17 @@ def execute_runs(db, configs, specific_sequence=None):
             t = translations_queue.pop(0)
             strike_rpos = t[0]
             x_press_min = strike_rpos - 0.5 * press_w
-            # x_press_max = strike_rpos + 0.5 * press_w
-
-            if x_press_min <= x_min:
-                strike_rpos += (x_min - x_press_min) - press_w * 0.50
-                print("press at minimum length - bumping")
+            x_press_max = strike_rpos + 0.5 * press_w
+        
+            if x_press_max <= x_min:
+                strike_rpos += (x_press_max - x_min) + press_w * 0.50
+                print("press at max length - bumping")
+                break
 
             t = [strike_rpos, 0, 0]
             for strike in sequence:
-                rotations = [
-                    Rotation.from_euler("xyz", tuple(rot), degrees=True).as_quat() for rot in strike["rotations"] * 2
-                ]
+                rotations = [Rotation.from_euler("xyz", tuple(rot), degrees=True).as_quat() \
+                             for rot in strike["rotations"]*2]
                 depths = strike["depths"]
                 for d in depths:
                     for r in rotations:
@@ -106,7 +107,7 @@ def execute_runs(db, configs, specific_sequence=None):
                         pbar.set_postfix(
                             {"Combinations": f"{steps_completed}/{total_rotation_depth_steps}", "Position": f"{-t[0]:.2f}"}
                         )
-
+            print(f"finished hit for {series_id}")
             mesh_points = sim_handler.mesh.vtk.points
             x_min = np.round(np.min(mesh_points[:, 0], axis=-1), 1)
             x_max = np.round(np.max(mesh_points[:, 0], axis=-1), 1)
@@ -114,9 +115,7 @@ def execute_runs(db, configs, specific_sequence=None):
             growth = current_length / start_length
             print(f"\nPart starting length was: {start_length}", f"current part length is {current_length}")
 
-            if (
-                current_length - last_growth_checkpoint
-            ) >= press_w * 0.50:  # add another hit if 50% of the press would remain on the part
+            if (current_length - last_growth_checkpoint) >= press_w * 0.50:  # add another hit if 50% of the press would remain on the part
                 new_point = [-(x_max), 0, 0]  # flip sign for tool vs. part translation
                 translations_queue.append(new_point)
                 last_growth_checkpoint = current_length
@@ -127,7 +126,6 @@ def execute_runs(db, configs, specific_sequence=None):
                 print(f"Added new deformation point. Growth factor: {growth:.2f}")
                 print(f"Part starting length: {start_length}")
                 print(f"Current part length: {current_length}")
-                print(f"Added new deformation point. Updated total steps: {total_steps}")
 
         pbar.close()
         print(f"\nSequence {key} completed. Total simulation steps: {steps_completed}")
@@ -139,9 +137,6 @@ if __name__ == "__main__":
     with open(yaml_path, "r") as f:
         configs = yaml.safe_load(f)
     db = DBMS()
-    # execute_runs(db,configs,specific_sequence="cyl_to_oct")
-    series_ids = db.get_series_ids()
-    # print(series_ids)
-    print(len(db.get_series(series_ids[0])))
-    print([len(series) for series in [db.get_series(id) for id in series_ids]])
-    # visualize_series(series_id=series_ids[3], db=db)
+    execute_runs(db,configs,specific_sequence="cyl_to_hex")
+
+    # visualize_series(series_id="9d36b9b5-1562-4714-bb0b-9100481fb821",db=db)

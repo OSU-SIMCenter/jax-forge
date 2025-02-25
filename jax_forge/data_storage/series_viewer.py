@@ -47,7 +47,7 @@ def get_tool_mesh(mesh, translation, rotation, press_info: PressInfo, num_presse
     return planes
 
 def extract_meshes(combined_meshes: dict, press_info, translation=[0,0,0], rotation=[0,0,0,1], num_presses = 1):
-    print("extracting strike")
+    # print("extracting strike")
     part_meshes = []
     tool_meshes = []
     steps = len(combined_meshes['Steps'])
@@ -203,7 +203,8 @@ def create_combined(meshes,planes,name='animation.gif', plot_presses = True,out_
     # Iterate through all files
     total_frames = len(part_meshes)
     for idx, mesh in enumerate(part_meshes):
-        print(f"Processing frame {idx+1}/{total_frames}")
+        if idx % 10 == 0:
+            print(f"Processing frame {idx+1}/{total_frames}")
         plot_frame(mesh, planes[idx], plotter, idx+1, total_frames)
 
 
@@ -256,17 +257,4 @@ def process_missing_guids(db_guids, existing_gif_guids):
 if __name__ == "__main__":
     db = DBMS(db_path="/Users/josh/coding_projects/local_forging_db/database.db")
     series_ids = db.get_series_ids()
-
-
-    gif_directory = '/Users/josh/coding_projects/rl_proj/jax-forgeRL/data/gifs'
-    existing_guids = get_existing_gif_guids(gif_directory)
-    missing_guids = process_missing_guids(series_ids, existing_guids)
-    print(missing_guids)
-    # gmsh.initialize()
-    # gmsh.option.setNumber("General.Verbosity", 0)
-    # get_all(db)
-    # gmsh.finalize()
-    #Josh Local DB Path
-    # test_guid = "32b24003-33fd-4796-ae6c-42c68e98aa5f"
-
-    [visualize_series(series_id=series_id,db=db) for series_id in missing_guids]
+    visualize_series(db=db, series_id="375879cd-e743-454c-8076-40ee70b282f7")

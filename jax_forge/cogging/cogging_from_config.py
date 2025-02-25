@@ -59,12 +59,12 @@ def execute_runs(db, configs, specific_sequence=None):
         sequence = configs[key]["position_configs"]
 
         # Calculate initial total deformations
-        overlap_factor = 0.70
-        length_hits = math.ceil(start_length / overlap_factor*press_w)
+        overlap_factor = 0.30
+        length_hits = math.ceil(start_length / (1-overlap_factor)*press_w)
         total_steps = length_hits * sum(len(strike["depths"]) * len(strike["rotations"] * 2) for strike in sequence)
 
         # step over by press width (20-30% overlap)
-        # lengthening estimate by volumetric conservation
+ 
 
         # flip order for tool vs part convention
         translations_queue = [[x, 0, 0] for x in np.linspace(x_min, x_max - press_w * 0.75, length_hits)][::-1]

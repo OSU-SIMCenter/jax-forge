@@ -3,6 +3,7 @@ from jax_forge.lib.press_info import PressInfo
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
 import csv
+import os
 from pathlib import Path
 import pyvista as pv
 import numpy as np
@@ -62,7 +63,6 @@ def extract_meshes(combined_meshes: dict, press_info, translation=[0,0,0], rotat
         tool_meshes.append(planes)
     return tool_meshes, part_meshes
 
-
 def find_plane_neighbors(plane):
     """Find neighbors for plane vertices based on their connectivity"""
     neighbors = {}
@@ -84,271 +84,132 @@ def find_plane_neighbors(plane):
         neighbors[i] = [int(n) for n in list(set(neighbors[i]))]
     return neighbors
 
-def calculate_distance(current_point, prev_point):
-        if prev_point is None:
-            return (0.0,0.0,0.0),0.0  # First frame has no previous point
-        displacement = prev_point - current_point
-        distance = np.sqrt(np.sum((displacement) ** 2))
-        return tuple(displacement), distance
+def calculate_disps_and_dists(point_list1,point_list2):
+    disps = []
+    dists = []
+    for i in range(len(point_list1)):
+         disp = point_list1[i] - point_list2[i]
+         disps.append(disp)
+         dist = np.sqrt(np.sum(disp)**2)
+         dists.append(dist)
+    
+    return(disps,dists)
 
-
-def write_points_to_csv(writer, points, prev_points, prev_points_key, point_type, counter, counter_start=None):
-            current_counter = counter_start if counter_start is not None else counter
-            
-            for point_idx, point in enumerate(points):
-                # Calculate node ID based on the type of point we're writing
-                if counter_start is not None:  # This is for mesh points
-                    node_id = point_idx
-                else:  # This is for plane points
-                    node_id = current_counter
-                    
-                displacement, distance = calculate_distance(
-                    point, 
-                    None if prev_points[prev_points_key] is None else prev_points[prev_points_key][point_idx]
-                )
-                displacement_str = f"{displacement[0]:.6f},{displacement[1]:.6f},{displacement[2]:.6f}"
-                
-                writer.writerow([
-                    node_id,  
-                    *point,
-                    point_type,
-                    displacement_str,
-                    f"{distance:.6f}"
-                ])
-                if counter_start is None:
-                    current_counter += 1
-            
-            prev_points[prev_points_key] = points.copy()
-            return current_counter
-
-def export_to_csv(db, series_ids):
+def write_combined_points_to_csv(mesh_data, step_num, strike_num, output_dir):
     """
-    Export plane and mesh data to CSV files, including point movement distances between frames.
+    Write point data from all meshes to a single CSV for a specific timestep
+    
     Args:
-        planes: List of pyvista plane objects for each frame
-        meshes: List of custom mesh container objects for each frame
-        series_id: Identifier for the series
-    Data format:
-        Counter, Node#, Neighbor list, X, Y, Z, Node type, Distance_from_prev_frame
+        mesh_data: List of tuples (points, displacements, distances, mesh_id)
+        step_num: Current simulation step number
+        strike_num: Current strike number
+        output_dir: Directory to save CSV files
     """
-    #iterate over all series
-    # Look for any series which have no strikes 
+    # Create output directory if it doesn't exist
+    Path(output_dir).mkdir(parents=True, exist_ok=True)
+    
+    # Generate filename
+    filename = f"strike_{strike_num}_step_{step_num}_points.csv"
+    filepath = os.path.join(output_dir, filename)
+    
+    # Write data to CSV
+    with open(filepath, 'w', newline='') as f:
+        writer = csv.writer(f)
+        # Write headers
+        writer.writerow(['Node', 'X', 'Y', 'Z', 'ID', 
+                        'displacement_from_prev_frame', 'distance_from_prev_frame'])
+        
+        # Keep track of global node index
+        global_node_idx = 0
+        
+        # Write data for each mesh
+        for points, displacements, distances, mesh_id in mesh_data:
+            for point, disp, dist in zip(points, displacements, distances):
+                writer.writerow([
+                    global_node_idx,  # Global node number
+                    point[0], point[1], point[2],  # X,Y,Z coordinates
+                    mesh_id,  # ID (tool1, tool2, or part)
+                    f"({disp[0]:.6f}, {disp[1]:.6f}, {disp[2]:.6f})",  # Displacement vector
+                    f"{dist:.6f}"  # Distance scalar
+                ])
+                global_node_idx += 1
+
+def series_to_csv_writer(db,series_ids):
+
     strikes_with_ids = [(id, db.get_series(id)) for id in series_ids]
     valid_series_ids = [id for id, strike in strikes_with_ids if len(strike) != 0]
     dropped_ids = [id for id, strike in strikes_with_ids if len(strike) == 0]
-    strikes = [strike for _, strike in strikes_with_ids if len(strike) != 0]
-    print(f"Dropped the following Series IDs because they had no corresponding strikes: {dropped_ids}")
+    if dropped_ids: print(f"Dropped the following Series IDs because they had no corresponding strikes: {dropped_ids}")
 
-    for series_id in valid_series_ids:
-        print("getting series ", series_id)
-        strikes = db.get_series(series_id)
-        tool_meshes = []
-        part_meshes = []
-        for i,strike in enumerate(strikes):
-
-            tm, pm = extract_meshes(json.loads(strike['result']),
+    for id in valid_series_ids:
+        strikes = db.get_series(id)
+        output_dir = Path("data/csv", f"series_{id}")
+        output_triangles = output_dir / f"series_triangles.csv"
+        for strike_idx,strike in enumerate(strikes):
+            strike_results = json.loads(strike['result'])
+            num_hits = len(strike_results['Steps'])
+            tm, pm = extract_meshes(strike_results,
                                     strike['press_object'],
                                     strike['translation'],
                                     strike['rotation'],
                                     num_presses=2)
-            tool_meshes.extend(tm)
-            part_meshes.extend(pm)
 
-            output_dir = Path("data/csv", f"series_{series_id}")
-            output_dir.mkdir(exist_ok=True,parents=True)
-
-            # Store previous frame points
-            prev_points = {'plane1': None, 'plane2': None, 'mesh': None}        
-
-            # Process each frame
-            for frame_idx, (frame_planes, frame_mesh) in enumerate(zip(tool_meshes, part_meshes)):
-                output_points = output_dir / f"frame_{frame_idx}_points.csv"
-                output_triangles = output_dir / f"frame_{frame_idx}_triangles.csv"
-                counter = 0
-
-                # Convert flat triangle lists to tuples
-                mesh_triangles = [x[1:4] for x in frame_mesh.faces.reshape(-1,4)]
+            for step_num in range(num_hits):
+                # Store previous frame points
+            
+                tool1_points = tm[step_num][0].points
+                tool2_points = tm[step_num][1].points
+                part_points = pm[step_num].points
+                #Convert flat triangle lists to tuples - technically we do not need to do this at each strike
+                #but we may need to do it in this loop later to account for remeshing and computational cost is not too high
+                tool1_triangles = [x[1:4] for x in tm[step_num][0].faces.reshape(-1,4)]
+                tool2_triangles = [x[1:4] for x in tm[step_num][1].faces.reshape(-1,4)]
+                part_triangles = [x[1:4] for x in pm[step_num].faces.reshape(-1,4)]
                 
-                plane0_triangles = [x[1:4] for x in frame_planes[0].faces.reshape(-1,4)]
+                #if not first substep calc distance 
+                if step_num > 0:
+                    tool1_disps,tool1_dists = calculate_disps_and_dists(tool1_points,tm[step_num-1][0].points)
+                    tool2_disps,tool2_dists = calculate_disps_and_dists(tool2_points,tm[step_num-1][1].points)
+                    part_disps,part_dists = calculate_disps_and_dists(part_points,pm[step_num-1].points)
+
+                else:
+                    tool1_disps,tool1_dists = [(0.0,0.0,0.0) for _ in tool1_points], [(0) for _ in tool1_points]
+                    tool2_disps,tool2_dists = [(0.0,0.0,0.0) for _ in tool2_points], [(0) for _ in tool2_points]
+                    part_disps,part_dists = [(0.0,0.0,0.0) for _ in part_points], [(0) for _ in part_points]
+
+                point_data = [(tool1_points, tool1_disps, tool1_dists, '1'),
+                            (tool2_points, tool2_disps, tool2_dists, '1'),
+                            (part_points, part_disps, part_dists, '2')]
                 
-                plane1_triangles = [x[1:4] for x in frame_planes[0].faces.reshape(-1,4)]
-                
-                # print(plane0_triangles)
+                write_combined_points_to_csv(point_data, step_num, strike_idx, output_dir)
 
-                with open(output_points, 'w', newline='') as csvfile:
-                    writer = csv.writer(csvfile)
-                    headers = ['Node', 'X', 'Y', 'Z', 'ID', 
-                                'displacement_from_prev_frame', 'distance_from_prev_frame']
-                    writer.writerow(headers)
-                    
-                    # Process planes
-                    write_points_to_csv(writer, frame_planes[0].points, prev_points, 'plane1', 1, counter)
-                    write_points_to_csv(writer, frame_planes[1].points, prev_points, 'plane2', 2, counter)
-                    # Process mesh (using point_idx as counter)
-                    write_points_to_csv(writer, frame_mesh.points, prev_points, 'mesh', 3, counter, counter_start=0)
-
-                # Find the maximum length among the three lists
-                max_length = max(len(mesh_triangles), len(plane0_triangles), len(plane1_triangles))
-                # Pad shorter lists with None values to match the longest list
-                mesh_padded = mesh_triangles + [None] * (max_length - len(mesh_triangles))
-                plane0_padded = plane0_triangles + [None] * (max_length - len(plane0_triangles))
-                plane1_padded = plane1_triangles + [None] * (max_length - len(plane1_triangles))
-
-            # Write to CSV
+            # Pad triangle lists for writing to 1 csv file for simplicity
+            max_length = max(len(part_triangles), len(tool1_triangles), len(tool2_triangles))
+            part_padded = part_triangles + [None] * (max_length - len(part_triangles))
+            tool1_padded = tool1_triangles + [None] * (max_length - len(tool1_triangles))
+            tool2_padded = tool2_triangles + [None] * (max_length - len(tool2_triangles))
+            #Write out the triangles once since we arent remeshing
             with open(output_triangles, 'w', newline='') as f:
                 writer = csv.writer(f)
                 # Write header
-                writer.writerow(['Mesh Triangles', 'Plane0 Triangles', 'Plane1 Triangles'])
+                writer.writerow(['Part Triangles', 'Plane0 Triangles', 'Plane1 Triangles'])
                 
                 # Write data rows
-                for row in zip(mesh_padded, plane0_padded, plane1_padded):
+                for row in zip(part_padded, tool1_padded, tool2_padded):
                     # Convert None values to empty strings
                     row_cleaned = [str(x) if x is not None else '' for x in row]
                     writer.writerow(row_cleaned)
 
-def export_to_dict(db, series_ids):
-    """
-    Export plane and mesh data to a dictionary structure organized by tools and part.
-    
-    Args:
-        db: Database object containing the series data
-        series_ids: List of series identifiers to process
-    
-    Returns:
-        dict: A dictionary structure containing series data:
-        {
-            series_id: {
-                "tool0": {
-                    "points": [[x, y, z], ...],  # List of points per frame
-                    "triangles": [[v1, v2, v3], ...],  # List of triangle vertices
-                    "displacements": [[dx, dy, dz], ...],  # List of displacement vectors
-                    "distances": [d, ...]  # List of scalar distances
-                },
-                "tool1": {
-                    # Same structure as tool0
-                },
-                "part": {
-                    # Same structure as tool0
-                }
-            }
-        }
-    """
-    # Filter out series with no strikes
-    strikes_with_ids = [(id, db.get_series(id)) for id in series_ids]
-    valid_series_ids = [id for id, strike in strikes_with_ids if len(strike) != 0]
-    dropped_ids = [id for id, strike in strikes_with_ids if len(strike) == 0]
-    print(f"Dropped the following Series IDs because they had no corresponding strikes: {dropped_ids}")
-    
-    series_dict = {}
-    
-    for series_id in valid_series_ids:
-        print("Processing series", series_id)
-        strikes = db.get_series(series_id)
-        
-        if len(strikes) < 1:
-            print("Not enough strikes")
-            continue
-            
-        # Initialize series data structure
-        series_data = {
-            "tool0": {"points": [], "triangles": [], "displacements": [], "distances": []},
-            "tool1": {"points": [], "triangles": [], "displacements": [], "distances": []},
-            "part": {"points": [], "triangles": [], "displacements": [], "distances": []}
-        }
-        
-        # Process all strikes in the series
-        tool_meshes = []
-        part_meshes = []
-        
-        for strike in strikes:
-            tm, pm = extract_meshes(json.loads(strike['result']),
-                                  strike['press_object'],
-                                  strike['translation'],
-                                  strike['rotation'],
-                                  num_presses=2)
-            tool_meshes.extend(tm)
-            part_meshes.extend(pm)
-        
-        # Store previous frame points for displacement calculation
-        prev_points = {
-            'tool0': None,
-            'tool1': None,
-            'part': None
-        }
-        
-        def process_points(points, prev_points_key):
-            """Process points for a single component (tool0, tool1, or part)."""
-            current_points = points.tolist()  # Convert to list for JSON serialization
-            
-            # Calculate displacements and distances
-            if prev_points[prev_points_key] is None:
-                # First frame
-                displacements = [(0.0, 0.0, 0.0)] * len(points)
-                distances = [0.0] * len(points)
-            else:
-                displacements = []
-                distances = []
-                for curr, prev in zip(points, prev_points[prev_points_key]):
-                    displacement, distance = calculate_distance(curr, prev)
-                    displacements.append(displacement)
-                    distances.append(distance)
-            
-            prev_points[prev_points_key] = points.copy()
-            return current_points, displacements, distances
-        
-        # Process each frame
-        for frame_idx, (frame_planes, frame_mesh) in enumerate(zip(tool_meshes, part_meshes)):
-            # Process tool0
-            points, disps, dists = process_points(frame_planes[0].points, 'tool0')
-            series_data["tool0"]["points"].append(points)
-            series_data["tool0"]["triangles"].append([x.tolist() for x in [x[1:4] for x in frame_planes[0].faces.reshape(-1, 4)]])
-            series_data["tool0"]["displacements"].append(disps)
-            series_data["tool0"]["distances"].append(dists)
-            
-            # Process tool1
-            points, disps, dists = process_points(frame_planes[1].points, 'tool1')
-            series_data["tool1"]["points"].append(points)
-            series_data["tool1"]["triangles"].append([x.tolist() for x in [x[1:4] for x in frame_planes[1].faces.reshape(-1, 4)]])
-            series_data["tool1"]["displacements"].append(disps)
-            series_data["tool1"]["distances"].append(dists)
-            
-            # Process part
-            points, disps, dists = process_points(frame_mesh.points, 'part')
-            series_data["part"]["points"].append(points)
-            series_data["part"]["triangles"].append([x.tolist() for x in [x[1:4] for x in frame_mesh.faces.reshape(-1, 4)]])
-            series_data["part"]["displacements"].append(disps)
-            series_data["part"]["distances"].append(dists)
-        
-        series_dict[series_id] = series_data
-    
-    return series_dict
-
 
 if __name__ == "__main__":
-    # gmsh.initialize()
-    # gmsh.option.setNumber("General.Verbosity", 0)
-    # main()
-    # gmsh.finalize()
 
-            #connect to db
     db = DBMS()
     #get all series ids
     series_ids = db.get_series_ids()
-    # strikes = db.get_series(series_ids[1])
-    # tool_meshes = []
-    # part_meshes = []
-    # for strike in strikes:
-    #     tm, pm = extract_meshes(json.loads(strike['result']),
-    #                             strike['press_object'],
-    #                             strike['translation'],
-    #                             strike['rotation'],
-    #                             num_presses=2)
-    #     tool_meshes.extend(tm)
-    #     part_meshes.extend(pm)
 
     series_ids = series_ids[0:2]
 
-    export_to_csv(db,series_ids=series_ids)
+    series_to_csv_writer(db,series_ids=series_ids)
     # export_to_dict(db,series_ids=series_ids)
     # data = series_to_dict(db,series_ids=series_ids)
     # print(data["series"])

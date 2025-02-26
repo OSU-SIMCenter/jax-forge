@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "jax-forge"
 version = "0.0.7"
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 authors = [
   {name = "Tianju Xue", email = "cetxue@ust.hk"},
   {name = "Weipeng Xu", email = "xwpscut@outlook.com"}

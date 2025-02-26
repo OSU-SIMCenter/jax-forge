@@ -30,20 +30,16 @@ class DBMS:
         if self.current_series is None:
             print("No series started")
             return
-        if self.current_step == 0:
-            query = f"SELECT start_mesh from part_series WHERE id = '{self.current_series}'"
-            with self.conn.cursor() as cur:
-                cur.execute(query)
-                mesh = cur.fetchone()
-                return mesh[0]
-        else:
-            query = (
-                f"SELECT result FROM strike WHERE series_id = '{self.current_series}' AND step_number = {self.current_step}"
-            )
-            with self.conn.cursor() as cur:
-                cur.execute(query)
-                mesh = cur.fetchone()
-                return mesh[0]
+        query = (
+            f'SELECT start_mesh FROM part_series WHERE id = "{self.current_series}"'
+            if self.current_step == 0
+            else f'SELECT result FROM strike WHERE series_id = "{self.current_series}" \
+                AND step_number = {self.current_step}'
+        )
+        with self.conn.cursor() as cur:
+            cur.execute(query)
+            mesh = cur.fetchone()
+            return mesh[0]
 
     def get_target_mesh(self, mesh_id: int) -> "dict[str,object]":
         """
@@ -84,17 +80,17 @@ class DBMS:
 
         :param [position]: array [x,y,z] representing the translation applied
         :param [rotation]: array [x,y,z,w] representing the quaternion applied
-        :param [result]: the resulting array from the strike (current uses simulation_handler.get_unity_result())
+        :param [result]: the resulting array from the strike
         :param [press_id]: the id correcsponding to the definition of the press in the database
-        :param [current_series]: OPTIONAL, not needed if part was set up correctly, id will be storted in the DBMS object
-        :param [current_step]: OPTIONAL, not needed if part was set up correctly, id will be storted in the DBMS object
+        :param [current_series]: OPTIONAL, id will be storted in the DBMS object
+        :param [current_step]: OPTIONAL,  id will be storted in the DBMS object
         """
         if current_series is None:
             self.current_step += 1  # Increment step counter
             current_series = self.current_series
             current_step = self.current_step
         query = f"INSERT INTO strike (position, rotation, result, step_number, series_id, press_id)\
-                VALUES ('{json.dumps(position)}', '{json.dumps(rotation)}', '{json.dumps(result)}', \
+                VALUES ('{json.dumps(position)}', '{json.dumps(rotation)}', '{json.dumps(result)}',\
                 {current_step}, '{current_series}', {press_id})"
         cur = self.conn.cursor()
         cur.execute(query)
@@ -104,7 +100,7 @@ class DBMS:
     def start_series(self, part_id: str, start_mesh: dict, target_mesh_id: int) -> bool:
         """
         Creates a new series in the database.
-        All strikes will be associated with this series until start_series or swap_series is called again
+        All strikes will be associated with this series until start_series or swap_series is called
 
         :param [part_id]: A GUID (UUIDv4) that uniquely identified this series
         :param [start_mesh]: JSON representation of the mesh
@@ -146,12 +142,13 @@ class DBMS:
     def undo_strike(self) -> dict:
         """
         Removed the last strike from the database and returns new base mesh. If there are no hits,
-        starting mesh will be returned, otherwise it will be the resulting mesh from the previous strike
+        starting mesh will be returned, otherwise it will be the resulting mesh from previous strike
 
         :return: Dictionary representation of new mesh to use
         """
         # Undo the last strike in the database
-        query = f"DELETE FROM strike WHERE series_id = '{self.current_series}' AND step_number = {self.current_step}"
+        query = f"DELETE FROM strike WHERE series_id = '{self.current_series}' \
+            AND step_number = {self.current_step}"
         cur = self.conn.cursor()
         cur.execute(query)
         self.conn.commit()
@@ -160,9 +157,8 @@ class DBMS:
         if self.current_step < 1:
             query = f"SELECT start_mesh FROM part_series WHERE id = '{self.current_series}'"
         else:
-            query = (
-                f"SELECT result FROM strike WHERE series_id = '{self.current_series}' AND step_number = {self.current_step}"
-            )
+            query = f"SELECT result FROM strike WHERE series_id = '{self.current_series}' \
+                AND step_number = {self.current_step}"
         cur = self.conn.cursor()
         cur.execute(query)
         mesh = cur.fetchone()
@@ -188,11 +184,12 @@ class DBMS:
         """
         Returns all strikes associated with series
 
-        :param [id]: The id of the series you want to retrive
-        :return: list of dictionaries where each in list represens a strike (key = attribute name, value = value)
+        :param [id]: The id of the series you want to retrieve
+        :return: list of dictionaries where each in list represents a strike
         """
         # Get all series
-        query = f"SELECT result, position, rotation, press_id FROM strike WHERE series_id = '{id}' ORDER BY step_number"
+        query = f"SELECT result, position, rotation, press_id FROM strike WHERE \
+            series_id = '{id}' ORDER BY step_number"
         cur = self.conn.cursor()
         cur.execute(query)
         result = cur.fetchall()
@@ -200,7 +197,8 @@ class DBMS:
         for strike in result:
 
             step = {
-                # JSON requires double quotes, however db will sometimes save as single quotes causing code to crash
+                # JSON requires double quotes
+                # db will sometimes save as single quotes causing code to crash
                 "result": str(strike[0].replace("'", '"')),
                 "translation": list(map(float, json.loads(strike[1]))),
                 "rotation": list(map(float, json.loads(strike[2]))),

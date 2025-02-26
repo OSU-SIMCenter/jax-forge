@@ -10,7 +10,7 @@ https://github.com/deepmodeling/jax-fem
 https://arxiv.org/abs/2212.00964
 
 
-# Installation Instructions (MacOS and Linux)
+## Installation Instructions (MacOS and Linux)
  - Currently JAX-FEM does not run well on Windows due to limitations of the Petsc
 
 ```
@@ -27,5 +27,28 @@ pip install jax
 
 ```
 
-# Docker
- - TODO write docker instructions
+## Docker
+
+### Building the image
+
+To build the cpu image:
+
+```{console}
+docker build -t jaxfem-cpu .
+```
+
+To run:
+
+```{console}
+docker run --rm -p 5000:5000 jaxfem-cpu
+```
+
+### Running the image
+
+To run the image:
+
+```{console}
+docker run --rm -p 5000:5000 jaxfem-cpu
+```
+
+> If running mac, you may need to use a different port number.

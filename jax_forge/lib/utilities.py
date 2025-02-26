@@ -15,7 +15,6 @@ def create_next_run_folder(directory):
     pattern = re.compile(r"^run_(\d+)$")
     folders = [item for item in os.listdir(directory) if os.path.isdir(directory, item)]
     run_folders = [folder for folder in folders if pattern.match(folder)]
-
     if run_folders:
         last_run_number = int(pattern.match(run_folders[-1]).group(1))
         next_run_number = last_run_number + 1

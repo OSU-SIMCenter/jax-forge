@@ -90,8 +90,8 @@ class DBMS:
             current_series = self.current_series
             current_step = self.current_step
         query = f"INSERT INTO strike (position, rotation, result, step_number, series_id, press_id)\
-                VALUES ('{json.dumps(position)}', '{json.dumps(rotation)}', '{json.dumps(result)}',\
-                {current_step}, '{current_series}', {press_id})"
+                VALUES ('{json.dumps(position)}', '{json.dumps(rotation)}', '{json.dumps(result)}', \
+                '{current_step}', '{current_series}', {press_id})"
         cur = self.conn.cursor()
         cur.execute(query)
         self.conn.commit()
@@ -237,6 +237,41 @@ class DBMS:
         cur = self.conn.cursor()
         cur.execute(query, (series_id,))
         self.conn.commit()
+
+    def ensure_connection(self):
+        """Ensure the database connection is active and valid"""
+        try:
+            # Simple query to test if connection is alive
+            self.conn.execute("SELECT 1")
+        except (sqlite3.Error, sqlite3.ProgrammingError, AttributeError):
+            # Connection is closed, invalid, or never existed
+            print("Reconnecting to database...")
+            
+            # Store the original initialization parameters if we have them
+            if not hasattr(self, '_db_path'):
+                # First time calling ensure_connection, save the parameters
+                self._db_path = getattr(self, 'db_path', None)
+                self._database_name = getattr(self, 'database_name', "database")
+            
+            # Recreate the connection using stored parameters
+            if self._db_path is not None:
+                self.conn = sqlite3.connect(self._db_path, check_same_thread=False)
+            else:
+                # Use glob to find the database file
+                file_pattern = f"**/jax_forge/data_storage/{self._database_name}.db"
+                files = glob.glob(file_pattern, recursive=True)
+                if not files:
+                    raise FileNotFoundError(f"Database file not found: {file_pattern}")
+                self.conn = sqlite3.connect(files[0], check_same_thread=False)
+            
+            # Current state may be invalid after reconnection, so preserve series info
+            self.current_series = getattr(self, 'current_series', None)
+            self.current_step = getattr(self, 'current_step', 0)
+    
+    def close(self):
+        """Close the database connection"""
+        if hasattr(self, 'conn') and self.conn:
+            self.conn.close()
 
 
 if __name__ == "__main__":

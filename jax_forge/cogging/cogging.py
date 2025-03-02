@@ -11,7 +11,7 @@ import glob
 import yaml
 
 
-yaml_path = "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/configs/cogging.yml"
+yaml_path = "jax-forge/configs/cogging.yml"
 with open(yaml_path, "r") as f:
     configs = yaml.safe_load(f)
 

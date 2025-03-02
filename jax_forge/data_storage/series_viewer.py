@@ -12,12 +12,6 @@ import concurrent.futures
 # Enable GPU acceleration if available
 os.environ["PYVISTA_USE_PANEL"] = "true"  # This can help with rendering performance
 
-# # Configure PyVista global settings for performance
-# pv.rcParams['multi_samples'] = 1  # Reduce anti-aliasing to speed up rendering
-# pv.rcParams['use_ipyvtk'] = False  # Disable ipyvtk for offscreen rendering
-# pv.rcParams['transparent_background'] = False  # Disable transparency for speed
-# pv.rcParams['font']['size'] = 8  # Reduce font size rendering overhead
-
 def configure_fast_render_settings(plotter):
     """Apply fast render settings to a plotter instance"""
     # Reduce render quality for speed
@@ -481,33 +475,121 @@ def visualize_series_parallel(series_id, db, max_workers=None):
     create_combined_parallel(part_meshes, tool_meshes, series_id+'.gif', max_workers=max_workers)
     print("--------------------------------")
 
-def process_all_series_parallel(db, max_workers=None):
-    series_ids = db.get_series_ids()
+# Process a single series without sharing DB connections
+def process_single_series(series_id, db_path=None, database_name="database"):
+    """Process a single series with its own database connection"""
+    try:
+        # Create a new database connection for this process
+        db = DBMS(db_path=db_path, database_name=database_name)
+        
+        print(f"Processing series {series_id}")
+        # Get data for this series using the local database connection
+        strikes = db.get_series(series_id)
+        
+        if len(strikes) < 1:
+            print(f"Not enough strikes for {series_id}")
+            return series_id, False
+        
+        # Process the series data
+        tool_meshes = []
+        part_meshes = []
+        
+        for strike in strikes:
+            tm, pm = extract_meshes(json.loads(strike['result']),
+                                  strike['press_object'],
+                                  strike['translation'],
+                                  strike['rotation'],
+                                  num_presses=2)
+            tool_meshes.extend(tm)
+            part_meshes.extend(pm)
+        
+        print(f"Creating GIF for {series_id}")
+        create_combined(part_meshes, tool_meshes, series_id+'.gif')
+        
+        # Explicitly close the database connection
+        db.close()
+        
+        return series_id, True
+    except Exception as e:
+        print(f"Error processing series {series_id}: {str(e)}")
+        return series_id, False
+
+def process_all_series_parallel(max_workers=None, db_path=None, database_name="database"):
+    """Process all series in parallel without sharing database connections"""
+    # Create a temporary database connection just to get the series IDs
+    temp_db = DBMS(db_path=db_path, database_name=database_name)
+    series_ids = temp_db.get_series_ids()
+    temp_db.close()  # Close it immediately
+    
     existing_gifs = get_existing_gif_guids('data/gifs')
     missing_ids = process_missing_guids(series_ids, existing_gifs)
     
     print(f"Processing {len(missing_ids)} missing series in parallel")
     
     with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as executor:
-        # Submit all series for processing
-        futures = {executor.submit(visualize_series_parallel, series_id, db): series_id for series_id in missing_ids}
+        # Submit all series for processing - do NOT pass the database connection
+        # Instead, pass parameters needed to create new connections
+        futures = {executor.submit(process_single_series, series_id, db_path, database_name): series_id 
+                  for series_id in missing_ids}
         
         # Process results as they complete
+        completed = 0
         for future in concurrent.futures.as_completed(futures):
             series_id = futures[future]
             try:
-                future.result()  # Get the result or exception
-                print(f"Completed series {series_id}")
+                result_id, success = future.result()
+                completed += 1
+                print(f"Completed series {series_id} ({completed}/{len(missing_ids)})")
             except Exception as exc:
                 print(f"Series {series_id} generated an exception: {exc}")
 
-
+# Updated version of visualize_series that gets its own DB connection
+def visualize_series_standalone(series_id, db_path=None, database_name="database"):
+    """Visualize a series with an independent database connection"""
+    print("Getting series", series_id)
+    
+    # Create a dedicated DB connection for this function
+    db = DBMS(db_path=db_path, database_name=database_name)
+    
+    strikes = db.get_series(series_id)
+    tool_meshes = []
+    part_meshes = []
+    
+    if len(strikes) < 1:
+        print("Not enough strikes")
+        print("--------------------------------")
+        db.close()  # Remember to close
+        return
+        
+    for strike in strikes:
+        tm, pm = extract_meshes(json.loads(strike['result']),
+                            strike['press_object'],
+                            strike['translation'],
+                            strike['rotation'],
+                            num_presses=2)
+        tool_meshes.extend(tm)
+        part_meshes.extend(pm)
+        
+    print("Creating GIF")
+    create_combined(part_meshes, tool_meshes, series_id + '.gif')
+    print("--------------------------------")
+    
+    # Close the connection when done
+    db.close()
 
 if __name__ == "__main__":
     db = DBMS()
     series_ids = db.get_series_ids()
-    print(series_ids)
+    for x in series_ids:
+        print(x,len(db.get_series(x)))
+    # series_id = "4b675652-ef0c-4b59-b621-771a187f973e"
+    # series_id = "bf0ef774-c3ce-4ee8-bdbd-719e0a4bcc74"
+    # series_id = "b1b55bd0-37cc-4c81-9791-a8637cd89f06"
+    # series_id = "40aaff1c-0dd0-4e3e-896a-192cd714a507"
+    # series_ids = ["179eb4cd-cf81-434d-99dd-f46acbbdc0bb","a8d7e724-94a5-477a-83a5-046a996f349f"]
+    # series_id = "fb279591-c991-40db-a5d5-83ec64305ea2"
     pv.start_xvfb()
     for series_id in series_ids:
-        visualize_series_parallel(db=db, series_id=series_id, max_workers=16)
-    # process_all_series_parallel(db, max_workers=32)
+        visualize_series_parallel(db=db, series_id=series_id, max_workers=24)
+
+    

@@ -7,6 +7,10 @@ import json
 
 class DBMS:
     def __init__(self, db_path=None, database_name="database"):
+        # Store original parameters for reconnection
+        self._db_path = db_path
+        self._database_name = database_name
+    
         if db_path is not None:
             self.current_series = None
             self.conn = sqlite3.connect(db_path, check_same_thread=False)
@@ -14,10 +18,12 @@ class DBMS:
             file_pattern = f"**/jax_forge/data_storage/{database_name}.db"
             files = glob.glob(file_pattern, recursive=True)
             self.current_series = None
+            if not files:
+                raise FileNotFoundError(f"Database file not found: {file_pattern}")
             self.conn = sqlite3.connect(files[0], check_same_thread=False)
 
     def __del__(self):
-        self.conn.close()
+        self.close()
         print("Database connection closed.")
 
     def get_mesh(self) -> "dict[str,object]":
@@ -57,6 +63,8 @@ class DBMS:
         return mesh[0]
 
     def get_presses(self, press_id: int) -> "PressInfo":
+        
+        self.ensure_connection()
         # Get hammer data from the database
         query = f"SELECT * FROM press_info WHERE id = {press_id}"
         cur = self.conn.cursor()
@@ -187,6 +195,7 @@ class DBMS:
         :param [id]: The id of the series you want to retrieve
         :return: list of dictionaries where each in list represents a strike
         """
+        self.ensure_connection()
         # Get all series
         query = f"SELECT result, position, rotation, press_id FROM strike WHERE \
             series_id = '{id}' ORDER BY step_number"
@@ -214,6 +223,7 @@ class DBMS:
         :return: List of ids
         """
         # Get all series ids
+        self.ensure_connection()
         query = "SELECT id FROM part_series"
         cur = self.conn.cursor()
         cur.execute(query)
@@ -282,3 +292,5 @@ if __name__ == "__main__":
     print(series_ids)
     strikes = db.get_series(id="444896cc-cb15-4f52-b806-afab77dfd7c6")
     print(strikes)
+
+

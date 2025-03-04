@@ -11,6 +11,7 @@ import glob
 import yaml
 import math
 from tqdm import tqdm
+import meshio
 
 
 def init_run(db):
@@ -26,10 +27,11 @@ def init_run(db):
     file_pattern = "**/cylindrical/large.json"
     files = glob.glob(file_pattern, recursive=True)
     mesh_path = files[0]
+    mesh_path = "/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/pv_roundstock.obj"
     with open(mesh_path, "r") as file:
         gmsh.initialize()
         gmsh.option.setNumber("General.Verbosity", 0)
-        mesh = MeshContainer(json.load(file), is_surface=True, is_json=True)
+        mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
         gmsh.finalize()
         # Once the part is loaded start a series in the db
         print("Starting series:", series_id)
@@ -133,10 +135,12 @@ def execute_runs(db, configs, specific_sequence=None):
 
 
 if __name__ == "__main__":
-    yaml_path = "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/configs/cogging.yml"
+    yaml_path = "/local/scratch/coding_projects/jax-forgeRL/jax-forge/configs/cogging.yml"
     with open(yaml_path, "r") as f:
         configs = yaml.safe_load(f)
+    import pyvista as pv
+    pv.start_xvfb()
     db = DBMS()
-    execute_runs(db,configs,specific_sequence="cyl_to_hex")
+    execute_runs(db,configs,specific_sequence="cyl_to_rect")
 
     # visualize_series(series_id="9d36b9b5-1562-4714-bb0b-9100481fb821",db=db)

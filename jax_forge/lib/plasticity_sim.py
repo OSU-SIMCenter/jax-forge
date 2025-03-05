@@ -51,9 +51,7 @@ class PlasticitySim:
         # print(combined_checks)
 
         if custom_dirichlet_bc_info:
-            custom_checks = custom_dirichlet_bc_info[0]
-            custom_vecs = custom_dirichlet_bc_info[1]
-            custom_displacements = custom_dirichlet_bc_info[2]
+            custom_checks, custom_vecs, custom_displacements= custom_dirichlet_bc_info
             combined_displacements_custom_vecs = combined_displacements[custom_vecs]
             combined_displacements_custom_vecs[custom_checks[custom_vecs]] = custom_displacements[
                 custom_checks[custom_vecs]

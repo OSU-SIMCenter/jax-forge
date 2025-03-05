@@ -34,7 +34,7 @@ one_shot_seq:
   position_configs:  # Start of rectangle section
     - relative_position: 0.0   
       rotations: [[0, 0, 0]]
-      depths: [0.25]
+      depths: [0.05]
 
 
 cyl_to_rect:

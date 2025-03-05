@@ -16,6 +16,7 @@ import meshio
 
 def init_run(db):
     series_id = str(uuid.uuid4())
+    player_id = str(uuid.uuid4())
     print(series_id)
     # We want to use the press definitions in the database.
     # Helps us reconstruct the hit later
@@ -35,7 +36,8 @@ def init_run(db):
         gmsh.finalize()
         # Once the part is loaded start a series in the db
         print("Starting series:", series_id)
-        db.start_series(series_id, file.read(), 0)
+        db.start_series(series_id, start_mesh=file.read(), target_mesh_id=0,
+                        player_id=player_id, player_type="SIM", scoring_id=None)
 
     # Last, create a simulation handler
     sim_handler = SimulationHandler(press_info=press_info, mesh_data=mesh)
@@ -140,7 +142,7 @@ if __name__ == "__main__":
         configs = yaml.safe_load(f)
     import pyvista as pv
     pv.start_xvfb()
-    db = DBMS()
-    execute_runs(db,configs,specific_sequence="cyl_to_rect")
+    db = DBMS(db_path="/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/data_storage/new_database.db",new=True)
+    execute_runs(db,configs,specific_sequence="one_shot_seq")
 
     # visualize_series(series_id="9d36b9b5-1562-4714-bb0b-9100481fb821",db=db)

@@ -582,13 +582,19 @@ if __name__ == "__main__":
     series_ids = db.get_series_ids()
     for x in series_ids:
         print(x,len(db.get_series(x)))
+
+    # series_ids = np.random.choice(np.array(series_ids),15)
+    # print(series_ids)
     # series_id = "4b675652-ef0c-4b59-b621-771a187f973e"
     # series_id = "bf0ef774-c3ce-4ee8-bdbd-719e0a4bcc74"
     # series_id = "b1b55bd0-37cc-4c81-9791-a8637cd89f06"
     # series_id = "40aaff1c-0dd0-4e3e-896a-192cd714a507"
-    # series_ids = ["179eb4cd-cf81-434d-99dd-f46acbbdc0bb","a8d7e724-94a5-477a-83a5-046a996f349f"]
+    # series_ids = ["be9f845a-a1ac-46fb-82ca-803982aabccb"]
     # series_id = "fb279591-c991-40db-a5d5-83ec64305ea2"
+
+    #Check this series later -. "c4577c60-0c9f-4d3e-ac6e-383e070dc440" ~14k timesteps in
     pv.start_xvfb()
+    series_ids = series_ids[-15:]
     for series_id in series_ids:
         visualize_series_parallel(db=db, series_id=series_id, max_workers=24)
 

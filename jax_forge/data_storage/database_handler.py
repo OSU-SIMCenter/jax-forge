@@ -3,17 +3,20 @@ import uuid
 import sqlite3
 import glob
 import json
-
+import datetime
 
 class DBMS:
-    def __init__(self, db_path=None, database_name="database"):
+    def __init__(self, db_path=None, database_name="database", new=None):
         # Store original parameters for reconnection
         self._db_path = db_path
         self._database_name = database_name
     
         if db_path is not None:
-            self.current_series = None
-            self.conn = sqlite3.connect(db_path, check_same_thread=False)
+            if new:
+                self._create_empty_database()
+            else:
+                self.current_series = None
+                self.conn = sqlite3.connect(db_path, check_same_thread=False)
         else:
             file_pattern = f"**/jax_forge/data_storage/{database_name}.db"
             files = glob.glob(file_pattern, recursive=True)
@@ -25,6 +28,99 @@ class DBMS:
     def __del__(self):
         self.close()
         print("Database connection closed.")
+
+    def _create_empty_database(self):
+        """
+        Creates a new empty database with all the required tables and schema.
+        Checks if the database file already exists before proceeding.
+        Includes fields for player identification and timestamps.
+        """
+        import os
+        
+        assert(self._db_path is not None), "Database path must be specified"
+        
+        # Check if the database file already exists
+        if os.path.exists(self._db_path):
+            raise FileExistsError(f"Database file already exists at {self._db_path}. Aborting to prevent overwriting existing data.")
+        
+        # Ensure the directory exists
+        db_dir = os.path.dirname(self._db_path)
+        if db_dir and not os.path.exists(db_dir):
+            os.makedirs(db_dir)
+        
+        # Create a new connection to the database file
+        self.conn = sqlite3.connect(self._db_path, check_same_thread=False)
+
+        # Create tables
+        with self.conn:
+            # Create part_series table
+            self.conn.execute('''
+                CREATE TABLE IF NOT EXISTS "part_series" (
+                    "id" TEXT PRIMARY KEY,
+                    "start_mesh" TEXT,
+                    "target_mesh_id" INTEGER,
+                    "score" REAL,
+                    "scoring_id" TEXT,
+                    "fine_flag" INTEGER,
+                    "weak_flag" INTEGER,
+                    "player_id" TEXT,
+                    "player_type" TEXT,
+                    "time_start" TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            ''')
+            
+            # Create press_info table
+            self.conn.execute('''
+                CREATE TABLE IF NOT EXISTS "press_info" (
+                    "id" INTEGER PRIMARY KEY,
+                    "press_name" TEXT,
+                    "width" REAL,
+                    "height" REAL,
+                    "direction" TEXT
+                )
+            ''')
+            
+            # Create strike table
+            self.conn.execute('''
+                CREATE TABLE IF NOT EXISTS "strike" (
+                    "step_number" INTEGER,
+                    "position" TEXT,
+                    "rotation" TEXT,
+                    "result" TEXT,
+                    "series_id" TEXT,
+                    "press_id" INTEGER,
+                    "temperature" TEXT,
+                    CONSTRAINT "strike_part_series_id_fk" FOREIGN KEY ("series_id") REFERENCES "part_series" ("id")
+                )
+            ''')
+            
+            # Create target_meshes table
+            self.conn.execute('''
+                CREATE TABLE IF NOT EXISTS "target_meshes" (
+                    "id" INTEGER PRIMARY KEY,
+                    "mesh_definition" TEXT
+                )
+            ''')
+            
+            # Populate press_info table with default press tools
+            default_presses = [
+                (0, "Big Hammer Y", 1.0, 1.0, "[0,1,0]"),
+                (1, "Small Hammer Y", 0.5, 1.0, "[0,1,0]"),
+                (2, "XL Hammer Y", 1.0, 3.0, "[0,1,0]")
+            ]
+        
+            self.conn.executemany(
+                "INSERT INTO press_info (id, press_name, width, height, direction) VALUES (?, ?, ?, ?, ?)",
+                default_presses
+            )
+            
+            print(f"Empty database created at {self._db_path}")
+        
+        # Initialize default attributes
+        self.current_series = None
+        self.current_step = 0
+
+
 
     def get_mesh(self) -> "dict[str,object]":
         """
@@ -105,33 +201,58 @@ class DBMS:
         self.conn.commit()
         return True
 
-    def start_series(self, part_id: str, start_mesh: dict, target_mesh_id: int) -> bool:
+    def start_series(self, series_id: str, start_mesh: dict, target_mesh_id: int, 
+                    player_id: str = None, player_type: str = "HMN", 
+                    scoring_id: str = None) -> bool:
         """
         Creates a new series in the database.
         All strikes will be associated with this series until start_series or swap_series is called
-
-        :param [part_id]: A GUID (UUIDv4) that uniquely identified this series
-        :param [start_mesh]: JSON representation of the mesh
-        :param [target_mesh_id]: ID corresponding to target mesh in the database (0 if none)
+        
+        :param series_id: A GUID (UUIDv4) that uniquely identified this series
+        :param start_mesh: JSON representation of the mesh
+        :param target_mesh_id: ID corresponding to target mesh in the database (0 if none)
+        :param player_id: Identifier for the player (human or RL agent)
+        :param player_type: Type of player ("HMN" for human, "RL" for RL agent)
+        :param scoring_id: Identifier for scoring method (if applicable)
+        :param timestamp: Custom timestamp (if not provided, uses database default)
+        :return: True if a new series was created, False if existing series was used
         """
-        if part_id is None:
-            part_id = str(uuid.uuid4())
-            self.current_series = part_id
-        # check if series exists
-        query = f"SELECT count(*) FROM part_series WHERE id = '{part_id}'"
+
+        # Validate required parameters
+        assert player_id is not None, "player_id must be provided"
+        assert player_type in ["HMN", "SIM","RL"], "player_type must be either 'HMN', 'SIM', or 'RL'"
+        # Generate UUID if none provided
+        if series_id is None:
+            series_id = str(uuid.uuid4())
+        
+        # Check if series exists
+        query = "SELECT count(*) FROM part_series WHERE id = ?"
         cur = self.conn.cursor()
-        cur.execute(query)
+        cur.execute(query, (series_id,))
         if cur.fetchone()[0] > 0:
-            self.swap_series(part_id)
+            self.swap_series(series_id)
             return False
-        # Record the start of a series in the database
-        self.current_series = part_id
-        self.current_step = 0  # Reset step counter
-        query = f"INSERT INTO part_series (id, start_mesh, target_mesh_id) VALUES \
-            ('{self.current_series}','{start_mesh}', {target_mesh_id})"
+        
+        # Set current series and reset step counter
+        self.current_series = series_id
+        self.current_step = 0
+        
+        # Convert start_mesh to JSON string if it's a dict
+        start_mesh_json = json.dumps(start_mesh) if isinstance(start_mesh, dict) else start_mesh
+        
+        timestamp = datetime.datetime.now().isoformat()
+        query = """
+            INSERT INTO part_series 
+            (id, start_mesh, target_mesh_id, player_id, player_type, scoring_id, time_start) 
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """
+        params = (series_id, start_mesh_json, target_mesh_id, player_id, player_type, scoring_id, timestamp)
+        
+        # Execute and commit
         cur = self.conn.cursor()
-        cur.execute(query)
+        cur.execute(query, params)
         self.conn.commit()
+        
         return True
 
     def end_series(self, score: float) -> bool:
@@ -285,12 +406,12 @@ class DBMS:
 
 
 if __name__ == "__main__":
-    db = DBMS()
+    db = DBMS(db_path="/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/data_storage/new_database.db",new=True)
     # Note requires series to already be in the database
     # Try running the cogging example first
-    series_ids = db.get_series_ids()
-    print(series_ids)
-    strikes = db.get_series(id="444896cc-cb15-4f52-b806-afab77dfd7c6")
-    print(strikes)
+    # series_ids = db.get_series_ids()
+    # print(series_ids)
+    # strikes = db.get_series(id="444896cc-cb15-4f52-b806-afab77dfd7c6")
+    # print(strikes)
 
 

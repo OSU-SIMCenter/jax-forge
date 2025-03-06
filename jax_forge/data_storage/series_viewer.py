@@ -378,8 +378,11 @@ def process_single_frame(frame_data):
     return idx, temp_frame_path
 
 # Modify the create_combined function to use parallel processing
-def create_combined_parallel(meshes, planes, name='animation.gif', plot_presses=True, out_path="data/gifs", max_workers=None):
+def create_combined_parallel(meshes, planes, name='animation.gif', plot_presses=True, out_path=None, max_workers=None):
+    if not out_path:
+        out_path = "data/gifs"
     out_path = os.path.join(out_path, name)
+
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     
     # Calculate global bounds from all meshes
@@ -454,7 +457,7 @@ def create_combined_parallel(meshes, planes, name='animation.gif', plot_presses=
         print(f"GIF saved to {out_path}")
 
 # Update the visualize_series function to use the parallel version
-def visualize_series_parallel(series_id, db, max_workers=None):
+def visualize_series_parallel(series_id, db, max_workers=None, out_path=None):
     print("getting series ", series_id)
     strikes = db.get_series(series_id)
     tool_meshes = []
@@ -472,7 +475,7 @@ def visualize_series_parallel(series_id, db, max_workers=None):
         tool_meshes.extend(tm)
         part_meshes.extend(pm)
     print("creating gif")
-    create_combined_parallel(part_meshes, tool_meshes, series_id+'.gif', max_workers=max_workers)
+    create_combined_parallel(part_meshes, tool_meshes, series_id+'.gif', max_workers=max_workers,out_path=out_path)
     print("--------------------------------")
 
 # Process a single series without sharing DB connections
@@ -544,7 +547,7 @@ def process_all_series_parallel(max_workers=None, db_path=None, database_name="d
                 print(f"Series {series_id} generated an exception: {exc}")
 
 # Updated version of visualize_series that gets its own DB connection
-def visualize_series_standalone(series_id, db_path=None, database_name="database"):
+def visualize_series_standalone(series_id, db_path=None, database_name="database",out_path=None):
     """Visualize a series with an independent database connection"""
     print("Getting series", series_id)
     
@@ -571,14 +574,15 @@ def visualize_series_standalone(series_id, db_path=None, database_name="database
         part_meshes.extend(pm)
         
     print("Creating GIF")
-    create_combined(part_meshes, tool_meshes, series_id + '.gif')
+    create_combined(part_meshes, tool_meshes, series_id + '.gif',out_path=out_path)
     print("--------------------------------")
     
     # Close the connection when done
     db.close()
 
 if __name__ == "__main__":
-    db = DBMS()
+    db_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-05-2025/crossq_03-05-2025-database.db"
+    db = DBMS(db_path=db_path)
     series_ids = db.get_series_ids()
     for x in series_ids:
         print(x,len(db.get_series(x)))
@@ -590,12 +594,13 @@ if __name__ == "__main__":
     # series_id = "b1b55bd0-37cc-4c81-9791-a8637cd89f06"
     # series_id = "40aaff1c-0dd0-4e3e-896a-192cd714a507"
     # series_ids = ["be9f845a-a1ac-46fb-82ca-803982aabccb"]
-    # series_id = "fb279591-c991-40db-a5d5-83ec64305ea2"
+    # series_ids = ["d7f37e96-bb56-4357-a6a0-a31893d3e337"]
 
-    #Check this series later -. "c4577c60-0c9f-4d3e-ac6e-383e070dc440" ~14k timesteps in
+
     pv.start_xvfb()
-    series_ids = series_ids[-15:]
+    # series_ids = series_ids[-15:]
+    
     for series_id in series_ids:
-        visualize_series_parallel(db=db, series_id=series_id, max_workers=24)
+        visualize_series_parallel(db=db, series_id=series_id, max_workers=24,out_path="/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-05-2025/post_mortem")
 
     

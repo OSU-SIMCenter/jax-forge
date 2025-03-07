@@ -22,14 +22,13 @@ def init_run(db):
     # Helps us reconstruct the hit later
     press_id = 2
     press_info = db.get_presses(press_id)
-    print(f"Building press with (w x h) {press_info.width, press_info.height}")
+    print(f"Building press with (w x h) {press_info.width, press_info.height}")    
 
-    # Next, create a mesh object. #TODO define mesh specs allowed (.stl, .vtk, .json etc.)
-    file_pattern = "**/cylindrical/large.json"
-    files = glob.glob(file_pattern, recursive=True)
-    mesh_path = files[0]
-    mesh_path = "/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/pv_roundstock.obj"
-    with open(mesh_path, "r") as file:
+    start_mesh_path = "**/cylindrical/pv_roundstock.obj"
+    files = glob.glob(start_mesh_path, recursive=True)
+    start_mesh_path = files[0]
+
+    with open(start_mesh_path, "r") as file:
         gmsh.initialize()
         gmsh.option.setNumber("General.Verbosity", 0)
         mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
@@ -52,6 +51,7 @@ def execute_runs(db, configs, specific_sequence=None):
     keys_to_process = [specific_sequence] if specific_sequence else list(configs.keys())
     print(f"Processing the following sequences:{keys_to_process}")
     for key in keys_to_process:
+        print(f"starting sequence: {key}")
         # Setup simulation
         series_id, sim_handler, press_id = init_run(db)
         press_w = sim_handler.press_info.width
@@ -137,12 +137,14 @@ def execute_runs(db, configs, specific_sequence=None):
 
 
 if __name__ == "__main__":
-    yaml_path = "/local/scratch/coding_projects/jax-forgeRL/jax-forge/configs/cogging.yml"
-    with open(yaml_path, "r") as f:
+    config_cog_path = "**/configs/cogging.yml"
+    files = glob.glob(config_cog_path, recursive=True)
+    config_cog_path = files[0]
+
+    with open(config_cog_path, "r") as f:
         configs = yaml.safe_load(f)
-    import pyvista as pv
-    pv.start_xvfb()
-    db = DBMS(db_path="/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/data_storage/new_database.db",new=True)
-    execute_runs(db,configs,specific_sequence="one_shot_seq")
+
+    db = DBMS(db_path="jax-forge/jax_forge/data_storage/synthcogging_data.db",new=True)
+    execute_runs(db,configs)
 
     # visualize_series(series_id="9d36b9b5-1562-4714-bb0b-9100481fb821",db=db)

@@ -1,9 +1,10 @@
 from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.data_storage.series_viewer import visualize_series
+from jax_forge.data_storage.series_viewer import visualize_series_parallel
 from scipy.spatial.transform import Rotation
 import numpy as np
+import pyvista as pv
 import json
 import gmsh
 import uuid
@@ -13,6 +14,11 @@ import math
 from tqdm import tqdm
 import meshio
 
+# def init_meshes(ref_mesh: pv.PolyData,proc_mesh: pv.PolyData):
+#     #initialize the meshes for cogging and align them with a "reference" mesh
+#     # for establishing safe boundaries
+
+#     return(safe_x_mi)
 
 def init_run(db):
     series_id = str(uuid.uuid4())
@@ -24,59 +30,73 @@ def init_run(db):
     press_info = db.get_presses(press_id)
     print(f"Building press with (w x h) {press_info.width, press_info.height}")    
 
-    start_mesh_path = "**/cylindrical/pv_roundstock.obj"
-    files = glob.glob(start_mesh_path, recursive=True)
-    start_mesh_path = files[0]
+    #load the "safety" mesh for finding minimum translation
+    ref_mesh_path = "**/cylindrical/refstock.obj"
+    files = glob.glob(ref_mesh_path, recursive=True)
+    ref_mesh_path = files[0]
 
-    with open(start_mesh_path, "r") as file:
+    with open(ref_mesh_path, "r") as file:
         gmsh.initialize()
         gmsh.option.setNumber("General.Verbosity", 0)
-        mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
+        ref_mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
         gmsh.finalize()
-        # Once the part is loaded start a series in the db
+        print("Starting series:", series_id)
+    
+    #load the starting mesh for cogging (note: it is longer than the ref mesh)
+    proc_mesh_path = "**/cylindrical/procstock.obj"
+    files = glob.glob(proc_mesh_path, recursive=True)
+    proc_mesh_path = files[0]
+    with open(proc_mesh_path, "r") as file:
+        gmsh.initialize()
+        gmsh.option.setNumber("General.Verbosity", 0)
+        proc_mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
+        gmsh.finalize()
         print("Starting series:", series_id)
         db.start_series(series_id, start_mesh=file.read(), target_mesh_id=0,
                         player_id=player_id, player_type="SIM", scoring_id=None)
-
+    
     # Last, create a simulation handler
-    sim_handler = SimulationHandler(press_info=press_info, mesh_data=mesh)
-    # length_hits = int(length // press_info.width)
-    # print(f"Starting length of the cylinder is: {length}")
-    return (series_id, sim_handler, press_id)
+    min_safe_x = np.min(ref_mesh.vtk.points[:,0])
+    sim_handler = SimulationHandler(press_info=press_info, mesh_data=proc_mesh)
+
+ 
+    return (series_id, sim_handler, press_id, min_safe_x)
 
 
-def execute_runs(db, configs, specific_sequence=None):
+def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=False):
 
     # Run multiple sequences - different geometries
     keys_to_process = [specific_sequence] if specific_sequence else list(configs.keys())
     print(f"Processing the following sequences:{keys_to_process}")
+    series_ids = []
     for key in keys_to_process:
         print(f"starting sequence: {key}")
         # Setup simulation
-        series_id, sim_handler, press_id = init_run(db)
+        series_id, sim_handler, press_id, min_safe_x = init_run(db)
+        series_ids.append(series_id)
         press_w = sim_handler.press_info.width
         mesh_points = sim_handler.mesh.vtk.points
         x_min = np.round(np.min(mesh_points[:, 0], axis=-1), 1)
         x_max = np.round(np.max(mesh_points[:, 0], axis=-1), 1)
         start_length = abs(x_max - x_min)
-
+    
         sequence = configs[key]["position_configs"]
 
         # Calculate initial total deformations
+        # # step over by press width (20-30% overlap)
         overlap_factor = 0.30
         length_hits = math.ceil(start_length / (1-overlap_factor)*press_w)
         total_steps = length_hits * sum(len(strike["depths"]) * len(strike["rotations"] * 2) for strike in sequence)
 
-        # step over by press width (20-30% overlap)
  
 
         # flip order for tool vs part convention
-        translations_queue = [[x, 0, 0] for x in np.linspace(x_min, x_max - press_w * 0.75, length_hits)][::-1]
-        last_growth_checkpoint = start_length
+        translations_queue = [x for x in np.linspace(-min_safe_x, -x_max,  length_hits)]
+        step_size = translations_queue[1] - translations_queue[0]
 
         steps_completed = 0
         total_rotation_depth_steps = length_hits * sum(
-            len(strike["depths"]) * len(strike["rotations"] * 2) for strike in sequence
+            len(strike["depths"]) * len(strike["rotations"]) for strike in sequence
         )
         # Create progress bar for rotation-depth combinations
         pbar = tqdm(total=total_rotation_depth_steps, desc="Deformation Progress")
@@ -85,20 +105,12 @@ def execute_runs(db, configs, specific_sequence=None):
         print(f"Total rotation-depth combinations: {total_rotation_depth_steps}")
 
         while translations_queue:
-            t = translations_queue.pop(0)
-            strike_rpos = t[0]
-            x_press_min = strike_rpos - 0.5 * press_w
-            x_press_max = strike_rpos + 0.5 * press_w
-        
-            if x_press_max <= x_min:
-                strike_rpos += (x_press_max - x_min) + press_w * 0.50
-                print("press at max length - bumping")
-                break
+            strike_pos = translations_queue.pop(0)
+            t = [strike_pos, 0, 0]
 
-            t = [strike_rpos, 0, 0]
             for strike in sequence:
                 rotations = [Rotation.from_euler("xyz", tuple(rot), degrees=True).as_quat() \
-                             for rot in strike["rotations"]*2]
+                             for rot in strike["rotations"]]
                 depths = strike["depths"]
                 for d in depths:
                     for r in rotations:
@@ -115,36 +127,30 @@ def execute_runs(db, configs, specific_sequence=None):
             mesh_points = sim_handler.mesh.vtk.points
             x_min = np.round(np.min(mesh_points[:, 0], axis=-1), 1)
             x_max = np.round(np.max(mesh_points[:, 0], axis=-1), 1)
-            current_length = abs(x_max - x_min)
-            growth = current_length / start_length
-            print(f"\nPart starting length was: {start_length}", f"current part length is {current_length}")
+            
+            # add another hit if 50% of the press would remain on the part
+            if len(translations_queue) == 0 and (x_max + strike_pos) >= press_w * 0.75:  
+                new_strike_pos = strike_pos + step_size
+                translations_queue.append(new_strike_pos)
+                print(f"Adding strike at x = {new_strike_pos}")
 
-            if (current_length - last_growth_checkpoint) >= press_w * 0.50:  # add another hit if 50% of the press would remain on the part
-                new_point = [-(x_max), 0, 0]  # flip sign for tool vs. part translation
-                translations_queue.append(new_point)
-                last_growth_checkpoint = current_length
-                # Calculate and add new steps to total
-                new_steps = sum(len(strike["depths"]) * len(strike["rotations"]) for strike in sequence)
-                pbar.total += new_steps
-
-                print(f"Added new deformation point. Growth factor: {growth:.2f}")
-                print(f"Part starting length: {start_length}")
-                print(f"Current part length: {current_length}")
-
+      
         pbar.close()
         print(f"\nSequence {key} completed. Total simulation steps: {steps_completed}")
-        visualize_series(series_id, db)
+    
+    if plotting:
+        visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/gifs")
 
 
 if __name__ == "__main__":
     config_cog_path = "**/configs/cogging.yml"
     files = glob.glob(config_cog_path, recursive=True)
     config_cog_path = files[0]
-
     with open(config_cog_path, "r") as f:
         configs = yaml.safe_load(f)
 
-    db = DBMS(db_path="jax-forge/jax_forge/data_storage/synthcogging_data.db",new=True)
-    execute_runs(db,configs)
+    db = DBMS(db_path="jax-forge/jax_forge/data_storage/safe_stock_cogging.db",new=False)
+    goal_mesh = pv.read("/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/rectangular/pv_rect2.obj")
 
-    # visualize_series(series_id="9d36b9b5-1562-4714-bb0b-9100481fb821",db=db)
+    execute_runs(db,configs,specific_sequence="cyl_to_rect",
+                 goal_mesh=goal_mesh,plotting=True)

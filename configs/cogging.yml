@@ -47,7 +47,7 @@ cyl_to_rect:
   position_configs:  # Start of rectangle section
     - relative_position: 0.0   
       rotations: [[0, 0, 0], [90, 0, 0]]
-      depths: [0.05,0.05]
+      depths: [0.1,0.1]
 
 cyl_to_hex:
   metadata:

@@ -5,7 +5,7 @@ import math
 import numpy as np
 from collections import Counter
 from scipy.spatial import cKDTree
-
+from pathlib import Path
 
 class MeshContainer:
     """
@@ -32,7 +32,15 @@ class MeshContainer:
     }
     """
 
-    def __init__(self, mesh, is_json=True, is_surface=False, standalone=False):
+    def __init__(self, mesh, is_json=True, is_surface=False, standalone=False,tmp_filepath=None):
+        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else Path("jax-forge/jax_forge/tmp")
+        self.tmp_obj = self.tmp_filepath / "tmp.obj"
+        self.tmp_stl = self.tmp_filepath / "tmp.stl"
+        self.tmp_vtk = self.tmp_filepath / "tmp.vtk"
+        self.test_obj = self.tmp_filepath / "test.obj"
+        self.test_stl = self.tmp_filepath / "test.stl"
+        self.test_vtk = self.tmp_filepath / "test.vtk"
+
         if is_surface:
             if is_json:
                 self.__deserialize_obj(mesh)
@@ -93,7 +101,7 @@ class MeshContainer:
         return faces
 
     def __deserialize_obj(self, json_data):
-        with open("tmp.obj", "w") as file:
+        with open(self.tmp_obj, "w") as file:
             file.write(
                 "\n".join(
                     [
@@ -118,8 +126,8 @@ class MeshContainer:
                 )
             )
 
-        self.obj = meshio.read("tmp.obj")
-        os.remove("tmp.obj")
+        self.obj = meshio.read(self.tmp_obj)
+
 
     def __deserialize_vtk(self, json):
         self.vtk = meshio.Mesh(json["points"], {"tetra": json["cells"]})
@@ -169,8 +177,8 @@ class MeshContainer:
         Returns:
             dict: A dictionary containing mesh quality metrics
         """
-        stl_path = "tmp.stl"
-        vtk_path = "tmp.vtk"
+        stl_path = str(self.tmp_stl)
+        vtk_path = str(self.tmp_vtk)
         self.obj.write(stl_path)
         gmsh.open(stl_path)
 
@@ -270,9 +278,6 @@ class MeshContainer:
         print(f"Maximum aspect ratio: {stats['max_aspect_ratio']:.3f}")
         print(f"Volume ratio (max/min): {stats['volume_ratio']:.3f}")
 
-        os.remove(vtk_path)
-        os.remove(stl_path)
-
         return stats
 
     def extract_faces(self) -> "np.ndarray":
@@ -292,17 +297,17 @@ class MeshContainer:
         outer_faces = np.array([face for face, count in face_counter.items() if count == 1])
         return outer_faces
 
-    def write_vtk(self, fname: "str" = "test.vtk"):
+    def write_vtk(self):
         """
         Writes the volumetric mesh to a vtk file.
         """
-        meshio.write(fname, self.vtk)
+        meshio.write(self.test_vtk, self.vtk)
 
-    def write_obj(self, fname: "str" = "test.obj"):
+    def write_obj(self):
         """
         Writes the surface mesh to an obj file.
         """
-        self.obj.write(fname)
+        self.obj.write(self.test_obj)
 
     def serialize_vtk(self) -> "dict":
         """
@@ -316,23 +321,22 @@ class MeshContainer:
         mesh_data = {"points": points.tolist(), "cells": cells.tolist()}
         return mesh_data
 
-    def serialize_obj(self, fname: "str" = "tmp.obj"):
+    def serialize_obj(self):
         """
         Creates a dictionary representation of the surface mesh.
 
         Returns:
             mesh_data: A dictionary representation of the surface mesh
         """
-        self.obj.write(fname)
+        self.obj.write(self.tmp_obj)
         vertices = []
         triangles = []
-        with open(fname, "r") as file:
+        with open(self.tmp_obj, "r") as file:
             for line in file:
                 if line[0] == "v":
                     vertices.extend([float(i) for i in line.split()[1:]])
                 elif line[0] == "f":
                     triangles.extend([int(i) - 1 for i in line.split()[1:]])
-        os.remove(fname)
 
         mesh_data = {
             "Vertices": vertices,

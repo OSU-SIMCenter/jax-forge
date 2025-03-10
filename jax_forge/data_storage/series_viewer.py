@@ -77,7 +77,7 @@ def get_tool_mesh(mesh, translation, rotation, press_info: PressInfo, num_presse
 
 
 def extract_meshes(
-    combined_meshes: dict, press_info, translation=[0, 0, 0], rotation=[0, 0, 0, 1], num_presses=1
+    combined_meshes: dict, press_info: PressInfo, translation=[0, 0, 0], rotation=[0, 0, 0, 1], num_presses=1
 ):
     # print("extracting strike")
     part_meshes = []
@@ -88,7 +88,7 @@ def extract_meshes(
         mesh = MeshContainer(
             {"Vertices": points_arr, "Triangles": combined_meshes["Triangles"]},
             is_surface=True,
-            standalone=True,
+            standalone=True, tmp_filepath="/Users/josh/coding_projects/rl_proj/jax-forgeRL/tmptmp"
         )
         planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
 
@@ -98,7 +98,7 @@ def extract_meshes(
 
 def process_single_frame(frame_data):
     idx, mesh, goal_mesh, planes, global_center, camera_distance, total_frames = frame_data
-    
+
     # Create a new plotter for each frame (important for thread safety)
     frame_plotter = pv.Plotter(shape=(2, 2), row_weights=[1.5, 1], col_weights=[1.5, 1], 
                        groups=[(0, 0), (0, 1), (1, 0), (1, 1)], 
@@ -114,10 +114,8 @@ def process_single_frame(frame_data):
     frame_plotter.camera.focal_point = global_center
     frame_plotter.add_text('Isometric', position='upper_left', font_size=10)
     frame_plotter.add_text(f"Frame: {idx+1}/{total_frames}", position='upper_right', font_size=10)
-    frame_plotter.add_mesh(mesh, show_edges=True, show_scalar_bar=False)
-    if goal_mesh:
-        frame_plotter.add_mesh(goal_mesh, show_edges=True, show_scalar_bar=False,opaciy=0.25)
-
+    frame_plotter.add_mesh(mesh, show_edges=True, show_scalar_bar=False,opacity=0.75)
+    frame_plotter.add_mesh(goal_mesh,color='green', show_edges=True, show_scalar_bar=False,opacity=0.33)
 
     # Side view (looking down X)
     frame_plotter.subplot(0, 1)
@@ -126,9 +124,7 @@ def process_single_frame(frame_data):
     frame_plotter.camera.focal_point = global_center
     frame_plotter.add_text('Side (X)', position='upper_left', font_size=10)
     frame_plotter.add_mesh(mesh, show_edges=True, show_scalar_bar=False)
-    if goal_mesh:
-        frame_plotter.add_mesh(goal_mesh, show_edges=True, show_scalar_bar=False,opaciy=0.25)
-
+    frame_plotter.add_mesh(goal_mesh, color ='green', show_edges=True, show_scalar_bar=False,opacity=0.25,style="wireframe")
 
     # Front view (looking down Y)
     frame_plotter.subplot(1,0)
@@ -137,9 +133,7 @@ def process_single_frame(frame_data):
     frame_plotter.camera.focal_point = global_center
     frame_plotter.add_text('Front (Y)', position='upper_left', font_size=10)
     frame_plotter.add_mesh(mesh, show_edges=True, show_scalar_bar=False)
-    if goal_mesh:
-        frame_plotter.add_mesh(goal_mesh, show_edges=True, show_scalar_bar=False,opaciy=0.25)
-
+    frame_plotter.add_mesh(goal_mesh, color ='green', show_edges=True, show_scalar_bar=False,opacity=0.25,style="wireframe")
 
     # Top view (looking down Z)
     frame_plotter.subplot(1,1)
@@ -148,9 +142,7 @@ def process_single_frame(frame_data):
     frame_plotter.camera.focal_point = global_center
     frame_plotter.add_text('Top (Z)', position='upper_left', font_size=10)
     frame_plotter.add_mesh(mesh, show_edges=True, show_scalar_bar=False)
-    if goal_mesh:
-        frame_plotter.add_mesh(goal_mesh, show_edges=True, show_scalar_bar=False,opaciy=0.25)
-
+    frame_plotter.add_mesh(goal_mesh, color ='green', show_edges=True, show_scalar_bar=False,opacity=0.25,style="wireframe")
 
     # Set consistent zoom for all views
     for i in range(2):
@@ -213,7 +205,7 @@ def create_combined_parallel(meshes, planes, goal_mesh=None, name='animation.gif
     # Prepare arguments for parallel processing
     frame_data = []
     for idx, mesh in enumerate(part_meshes):
-        frame_data.append((idx, mesh, goal_mesh if goal_mesh else None, 
+        frame_data.append((idx, mesh, goal_mesh if goal_mesh else part_meshes[-1], 
                             planes[idx] if plot_presses else None, 
                             global_center, camera_distance, total_frames))
     
@@ -259,7 +251,7 @@ def create_combined_parallel(meshes, planes, goal_mesh=None, name='animation.gif
         print(f"GIF saved to {out_path}")
 
 # Update the visualize_series function to use the parallel version
-def visualize_series_parallel(series_id, db, max_workers=None, out_path=None):
+def visualize_series_parallel(series_id, db, goal_mesh=None, max_workers=None, out_path=None):
     print("getting series ", series_id)
     strikes = db.get_series(series_id)
     tool_meshes = []
@@ -277,7 +269,7 @@ def visualize_series_parallel(series_id, db, max_workers=None, out_path=None):
         tool_meshes.extend(tm)
         part_meshes.extend(pm)
 
-    goal_mesh = part_meshes[-1]
+
     print("creating gif")
     create_combined_parallel(part_meshes, tool_meshes, goal_mesh=goal_mesh, name=series_id+'.gif',
                               max_workers=max_workers,out_path=out_path)
@@ -289,7 +281,7 @@ def visualize_series_parallel(series_id, db, max_workers=None, out_path=None):
 
 
 if __name__ == "__main__":
-    db_path = "/Users/josh/coding_projects/rl_proj/jax-forgeRL/data/datasets/cogging_sequences/synthcogging_data.db"
+    db_path = "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/data_storage/safe_stock_cogging.db"
     db = DBMS(db_path=db_path)
     series_ids = db.get_series_ids()
     for x in series_ids:
@@ -302,16 +294,16 @@ if __name__ == "__main__":
     # series_id = "b1b55bd0-37cc-4c81-9791-a8637cd89f06"
     # series_id = "40aaff1c-0dd0-4e3e-896a-192cd714a507"
     # series_ids = ["be9f845a-a1ac-46fb-82ca-803982aabccb"]
-    # series_ids = ["d7f37e96-bb56-4357-a6a0-a31893d3e337"]
+    series_ids = ["8c4d7836-b7e5-45ac-a606-b25411397766"]
 
 
     # pv.start_xvfb()
     # series_ids = series_ids[-15:]
-    
     for series_id in series_ids:
         visualize_series_parallel(db=db, series_id=series_id, 
                                   max_workers=24,
+                                  goal_mesh=None,
                                   out_path="/Users/josh/coding_projects/rl_proj/jax-forgeRL/data/datasets/cogging_sequences/gifs")
+        
         break
-
     

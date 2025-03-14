@@ -8,6 +8,12 @@ from scipy.spatial.transform import Rotation
 import jax.numpy as np
 import numpy as onp
 
+# ------- Global project root path for jax-forge ------ # 
+from pathlib import Path
+
+def get_project_root() -> Path:
+    return Path(__file__).parent.parent
+
 # -----------------Logging and Data Handling-----------------#
 
 

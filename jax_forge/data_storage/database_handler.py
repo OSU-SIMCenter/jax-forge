@@ -4,6 +4,10 @@ import sqlite3
 import glob
 import json
 import datetime
+import os
+import shutil
+import datetime
+        
 
 class DBMS:
     def __init__(self, db_path=None, database_name="database", new=None):
@@ -20,10 +24,11 @@ class DBMS:
         else:
             file_pattern = f"**/jax_forge/data_storage/{database_name}.db"
             files = glob.glob(file_pattern, recursive=True)
+            self._db_path = files[0]
             self.current_series = None
             if not files:
                 raise FileNotFoundError(f"Database file not found: {file_pattern}")
-            self.conn = sqlite3.connect(files[0], check_same_thread=False)
+            self.conn = sqlite3.connect(self._db_path, check_same_thread=False)
 
     def __del__(self):
         self.close()
@@ -120,6 +125,68 @@ class DBMS:
         self.current_series = None
         self.current_step = 0
 
+    def create_backup(self, backup_path=None, timestamp=True):
+        """
+        Creates a copy of the current database and saves it to a specified file path.
+        
+        :param backup_path: Path where the backup will be stored. If None, creates a backup 
+                        in the same directory as the original with a timestamp.
+        :param timestamp: Whether to include a timestamp in the backup filename.
+        :return: Path to the backup file
+        """
+        self.ensure_connection()
+        # Create backup filename with timestamp if requested
+        if backup_path is None:
+            directory = os.path.dirname(self._db_path)
+            filename = os.path.basename(self._db_path)
+            name, ext = os.path.splitext(filename)
+            
+            if timestamp:
+                timestamp_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+                backup_filename = f"{name}_backup_{timestamp_str}{ext}"
+            else:
+                backup_filename = f"{name}_backup{ext}"
+                
+            backup_path = os.path.join(directory, backup_filename)
+        
+        # Ensure the backup directory exists
+        backup_dir = os.path.dirname(backup_path)
+        if backup_dir and not os.path.exists(backup_dir):
+            os.makedirs(backup_dir)
+        
+        # create backup connection and commit pending transactions
+        backup_conn = sqlite3.connect(backup_path)
+        self.conn.commit()
+        
+        try:
+            with backup_conn:
+                self.conn.backup(backup_conn)
+            print(f"Database backup created successfully: {backup_path}")
+            return backup_path
+        except sqlite3.Error as e:
+            # If backup API fails, fall back to file copy method
+            print(f"Backup API failed: {e}. Falling back to file copy method.")
+            backup_conn.close()
+            
+            # Close connection to ensure all writes are flushed to disk
+            temp_conn = self.conn
+            self.conn.close()
+            
+            try:
+                # Use file copy as fallback
+                shutil.copy2(self._db_path, backup_path)
+                print(f"Database backup created successfully (file copy): {backup_path}")
+                
+                # Reopen the connection
+                self.conn = sqlite3.connect(self._db_path, check_same_thread=False)
+                return backup_path
+            except Exception as e:
+                # Restore the connection and raise the error
+                self.conn = temp_conn
+                raise e
+        finally:
+            if backup_conn:
+                backup_conn.close()
 
 
     def get_mesh(self) -> "dict[str,object]":
@@ -337,6 +404,40 @@ class DBMS:
             series.append(step)
 
         return series
+    
+    def get_lastn_series(self, n=10, min_strikes=25):
+        """
+        Retrieves the n most recent series that have at least min_strikes associated with them.
+        
+        :param n: Maximum number of series to retrieve (default: 10)
+                    If fewer than n series meet the criteria, all matching series are returned
+        :param min_strikes: Minimum number of strikes required (default: 25)
+        :return: List of series IDs that meet the criteria, ordered by most recent first
+        """
+        self.ensure_connection()
+        
+        query = """
+        SELECT ps.id 
+        FROM part_series ps
+        JOIN (
+            SELECT series_id, COUNT(*) as strike_count
+            FROM strike
+            GROUP BY series_id
+            HAVING COUNT(*) >= ?
+        ) s ON ps.id = s.series_id
+        ORDER BY ps.time_start DESC
+        LIMIT ?
+        """
+        
+        cur = self.conn.cursor()
+        cur.execute(query, (min_strikes, n))
+        result = cur.fetchall()
+        
+        # Extract series IDs from the result
+        series_ids = [row[0] for row in result]
+        
+        # Note: If fewer than n series meet the criteria, only those available are returned
+        return series_ids
 
     def get_series_ids(self):
         """
@@ -406,7 +507,8 @@ class DBMS:
 
 
 if __name__ == "__main__":
-    db = DBMS(db_path="/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/data_storage/new_database.db",new=True)
+    db = DBMS(db_path="/Users/josh/coding_projects/rl_proj/jax-forgeRL/logs/crossq_03-12-2025/crossq_03-12-2025-database.db",new=False)
+    db.create_backup(timestamp=False)
     # Note requires series to already be in the database
     # Try running the cogging example first
     # series_ids = db.get_series_ids()

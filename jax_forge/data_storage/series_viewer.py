@@ -88,8 +88,7 @@ def extract_meshes(
         mesh = MeshContainer(
             {"Vertices": points_arr, "Triangles": combined_meshes["Triangles"]},
             is_surface=True,
-            standalone=True, tmp_filepath="/Users/josh/coding_projects/rl_proj/jax-forgeRL/tmptmp"
-        )
+            standalone=True, tmp_filepath="/Users/josh/coding_projects/rl_proj/jax-forgeRL/tmpviz")
         planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
 
         part_meshes.append(mesh)

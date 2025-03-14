@@ -6,6 +6,7 @@ import numpy as np
 from collections import Counter
 from scipy.spatial import cKDTree
 from pathlib import Path
+from jax_forge.lib.utilities import get_project_root
 
 class MeshContainer:
     """
@@ -33,7 +34,7 @@ class MeshContainer:
     """
 
     def __init__(self, mesh, is_json=True, is_surface=False, standalone=False,tmp_filepath=None):
-        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else Path("jax-forge/jax_forge/tmp")
+        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else get_project_root() / Path("tmp")
         self.tmp_obj = self.tmp_filepath / "tmp.obj"
         self.tmp_stl = self.tmp_filepath / "tmp.stl"
         self.tmp_vtk = self.tmp_filepath / "tmp.vtk"

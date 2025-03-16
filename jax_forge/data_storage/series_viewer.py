@@ -88,7 +88,7 @@ def extract_meshes(
         mesh = MeshContainer(
             {"Vertices": points_arr, "Triangles": combined_meshes["Triangles"]},
             is_surface=True,
-            standalone=True, tmp_filepath="/Users/josh/coding_projects/rl_proj/jax-forgeRL/tmpviz")
+            standalone=True, tmp_filepath="/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/tmpviz")
         planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
 
         part_meshes.append(mesh)
@@ -280,29 +280,21 @@ def visualize_series_parallel(series_id, db, goal_mesh=None, max_workers=None, o
 
 
 if __name__ == "__main__":
-    db_path = "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/data_storage/safe_stock_cogging.db"
+    db_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-14-2025/crossq_03-14-2025-database_backup.db"
     db = DBMS(db_path=db_path)
-    series_ids = db.get_series_ids()
-    for x in series_ids:
-        print(x,len(db.get_series(x)))
-
-    # series_ids = np.random.choice(np.array(series_ids),15)
-    # print(series_ids)
-    # series_id = "4b675652-ef0c-4b59-b621-771a187f973e"
-    # series_id = "bf0ef774-c3ce-4ee8-bdbd-719e0a4bcc74"
-    # series_id = "b1b55bd0-37cc-4c81-9791-a8637cd89f06"
-    # series_id = "40aaff1c-0dd0-4e3e-896a-192cd714a507"
-    # series_ids = ["be9f845a-a1ac-46fb-82ca-803982aabccb"]
-    series_ids = ["8c4d7836-b7e5-45ac-a606-b25411397766"]
-
-
-    # pv.start_xvfb()
+    
+    series_ids = db.get_lastn_series(n=25, min_strikes=50)
+    pv.start_xvfb()
+    out_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-14-2025/gifs"
     # series_ids = series_ids[-15:]
     for series_id in series_ids:
-        visualize_series_parallel(db=db, series_id=series_id, 
-                                  max_workers=24,
-                                  goal_mesh=None,
-                                  out_path="/Users/josh/coding_projects/rl_proj/jax-forgeRL/data/datasets/cogging_sequences/gifs")
+        if series_id not in [os.path.splitext(gif)[0] for gif in os.listdir(out_path)]:
+            visualize_series_parallel(db=db, series_id=series_id, 
+                                    max_workers=24,
+                                    goal_mesh=None,
+                                    out_path=out_path)
+        else:
+            print(f"skipped series{series_id} because it was already in out_path")
+            
         
-        break
     

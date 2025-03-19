@@ -1,12 +1,9 @@
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.lib.mesh_container import MeshContainer
-from jax_forge.lib.press_info import PressInfo
-from scipy.spatial.transform import Rotation
+from jax_forge.lib.utilities import extract_meshes
 import pyvista as pv
 import numpy as np
 import os
 import json
-from pathlib import Path
 import concurrent.futures
 
 # Enable GPU acceleration if available
@@ -24,76 +21,6 @@ def configure_fast_render_settings(plotter):
     plotter.renderer.GetRenderWindow().SetLineSmoothing(False)
     
     return plotter
-
-def transform_points(points,quaternion,translation_vector):
-    return Rotation.from_quat(quaternion).apply(points)+translation_vector
-
-def untransform_points(points, quaternion, translation_vector):
-    return Rotation.from_quat(quaternion).inv().apply(np.array(points) - translation_vector)
-
-
-def get_tool_mesh(mesh, translation, rotation, press_info: PressInfo, num_presses):
-    planes = []
-    directions = np.array([0, 1, 2])
-    press_dir = np.array(press_info.direction)
-    # apply transformation to mesh
-    transformed_points = transform_points(mesh.obj.points, rotation, translation)
-    # find the directions we want to check against 
-    # (if direction is [0,1,0] we want to check indices 0,2 ignoring y)
-    directions_to_check = directions[~np.array(press_dir, dtype=bool)]
-    points_in_range = transformed_points[
-        (transformed_points[:, directions_to_check[0]] >= -1 * press_info.width / 2)
-        & (transformed_points[:, directions_to_check[0]] <= press_info.width / 2)
-        & (transformed_points[:, directions_to_check[1]] >= -1 * press_info.height / 2)
-        & (transformed_points[:, directions_to_check[1]] <= press_info.height / 2)
-    ]
-    direction_idx = press_info.direction.index(1)
-    vals = points_in_range[:, direction_idx]
-    max_points = max(vals)
-    # get plane mesh
-    offset = press_dir * 0.01
-    planes.append(
-        pv.Plane(
-            center=press_dir * max_points + offset,
-            direction=press_info.direction,
-            i_size=press_info.height,
-            j_size=press_info.width,
-        )
-    )
-    if num_presses == 2:
-        min_points = min(vals)
-        planes.append(
-            pv.Plane(
-                center=press_dir * min_points - offset,
-                direction=press_info.direction,
-                i_size=press_info.height,
-                j_size=press_info.width,
-            )
-        )
-    # rotate plane
-    for plane in planes:
-        plane.points = untransform_points(plane.points, rotation, translation)
-    return planes
-
-
-def extract_meshes(
-    combined_meshes: dict, press_info: PressInfo, translation=[0, 0, 0], rotation=[0, 0, 0, 1], num_presses=1
-):
-    # print("extracting strike")
-    part_meshes = []
-    tool_meshes = []
-    steps = len(combined_meshes["Steps"])
-    point_arrays = np.array(combined_meshes["Vertices"]).reshape(steps, -1).tolist()
-    for points_arr in point_arrays:
-        mesh = MeshContainer(
-            {"Vertices": points_arr, "Triangles": combined_meshes["Triangles"]},
-            is_surface=True,
-            standalone=True, tmp_filepath="/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/tmpviz")
-        planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
-
-        part_meshes.append(mesh)
-        tool_meshes.append(planes)
-    return tool_meshes, part_meshes
 
 def process_single_frame(frame_data):
     idx, mesh, goal_mesh, planes, global_center, camera_distance, total_frames = frame_data
@@ -252,7 +179,7 @@ def create_combined_parallel(meshes, planes, goal_mesh=None, name='animation.gif
 # Update the visualize_series function to use the parallel version
 def visualize_series_parallel(series_id, db, goal_mesh=None, max_workers=None, out_path=None):
     print("getting series ", series_id)
-    strikes = db.get_series(series_id)
+    strikes = db.get_strikes_by_series(series_id)
     tool_meshes = []
     part_meshes = []
     if len(strikes) < 1:
@@ -273,10 +200,6 @@ def visualize_series_parallel(series_id, db, goal_mesh=None, max_workers=None, o
     create_combined_parallel(part_meshes, tool_meshes, goal_mesh=goal_mesh, name=series_id+'.gif',
                               max_workers=max_workers,out_path=out_path)
     print("--------------------------------")
-
-
-
-
 
 
 if __name__ == "__main__":

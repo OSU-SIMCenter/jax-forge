@@ -25,7 +25,7 @@ def add_strikes(conn: sqlite3.Connection, strike_list: list[tuple]):
     cur.executemany("INSERT INTO strike VALUES (?,?,?,?,?)", strike_list)
 
 
-def get_series(conn: sqlite3.Connection):
+def get_strikes_by_series(conn: sqlite3.Connection):
     query = "SELECT * from part_series"
     cur = conn.cursor()
     cur.execute(query)
@@ -46,7 +46,7 @@ def combine(main_db: sqlite3.Connection, db_to_combine: str):
 
     # only need to combine strikes and series
     # press info and target parts should be unchanged between all versions
-    series_list = get_series(secondary_db)
+    series_list = get_strikes_by_series(secondary_db)
     for series in series_list:
         if check_series_unique(main_db, series[-1]):
             add_series(main_db, series)

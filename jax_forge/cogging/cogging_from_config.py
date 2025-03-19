@@ -6,6 +6,7 @@ from scipy.spatial.transform import Rotation
 import numpy as np
 import pyvista as pv
 import json
+from io import StringIO
 import gmsh
 import uuid
 import glob
@@ -43,17 +44,36 @@ def init_run(db):
         print("Starting series:", series_id)
     
     #load the starting mesh for cogging (note: it is longer than the ref mesh)
-    proc_mesh_path = "**/cylindrical/procstock.obj"
-    files = glob.glob(proc_mesh_path, recursive=True)
-    proc_mesh_path = files[0]
-    with open(proc_mesh_path, "r") as file:
+    start_mesh_path = "**/cylindrical/procstock.obj"
+    files = glob.glob(start_mesh_path, recursive=True)
+    start_mesh_path = files[0]
+    with open(start_mesh_path, "r") as file:
         gmsh.initialize()
         gmsh.option.setNumber("General.Verbosity", 0)
         proc_mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
         gmsh.finalize()
-        print("Starting series:", series_id)
-        db.start_series(series_id, start_mesh=file.read(), target_mesh_id=0,
-                        player_id=player_id, player_type="SIM", scoring_id=None)
+
+    #load the starting mesh for cogging (note: it is longer than the ref mesh)
+    target_mesh_path = "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/rectangular/pv_rect2.obj"
+    files = glob.glob(target_mesh_path, recursive=True)
+    target_mesh_path = files[0]
+    with open(target_mesh_path, "r") as file:
+        gmsh.initialize()
+        gmsh.option.setNumber("General.Verbosity", 0)
+        target_mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
+        gmsh.finalize()
+
+
+    print("Starting series:", series_id)
+    
+    db.start_series(
+                    series_id=series_id, 
+                    start_mesh=proc_mesh.serialize_obj(), 
+                    target_mesh=target_mesh.serialize_obj(),
+                    player_id=player_id, 
+                    player_type="SIM"
+    )
+    
     
     # Last, create a simulation handler
     min_safe_x = np.min(ref_mesh.vtk.points[:,0])
@@ -154,3 +174,6 @@ if __name__ == "__main__":
 
     execute_runs(db,configs,specific_sequence="cyl_to_rect",
                  goal_mesh=goal_mesh,plotting=True)
+    
+    # series_id = "5f662c69-e86a-445e-b619-4cc89b5a55c0"
+    # visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/gifs")

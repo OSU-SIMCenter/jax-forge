@@ -7,7 +7,7 @@ import datetime
 import os
 import shutil
 import datetime
-        
+from pathlib import Path
 
 class DBMS:
     def __init__(self, db_path=None, database_name="database", new=None):
@@ -19,8 +19,11 @@ class DBMS:
             if new:
                 self._create_empty_database()
             else:
-                self.current_series = None
-                self.conn = sqlite3.connect(db_path, check_same_thread=False)
+                if os.path.exists(self._db_path):
+                    self.current_series = None
+                    self.conn = sqlite3.connect(db_path, check_same_thread=False)
+                else:
+                    raise FileNotFoundError(f"Database file not found: {self._db_path}")
         else:
             file_pattern = f"**/jax_forge/data_storage/{database_name}.db"
             files = glob.glob(file_pattern, recursive=True)
@@ -63,9 +66,7 @@ class DBMS:
                 CREATE TABLE IF NOT EXISTS "part_series" (
                     "id" TEXT PRIMARY KEY,
                     "start_mesh" TEXT,
-                    "target_mesh_id" INTEGER,
-                    "score" REAL,
-                    "scoring_id" TEXT,
+                    "target_mesh" TEXT,
                     "fine_flag" INTEGER,
                     "weak_flag" INTEGER,
                     "player_id" TEXT,
@@ -268,29 +269,23 @@ class DBMS:
         self.conn.commit()
         return True
 
-    def start_series(self, series_id: str, start_mesh: dict, target_mesh_id: int, 
-                    player_id: str = None, player_type: str = "HMN", 
-                    scoring_id: str = None) -> bool:
+    def start_series(self, series_id: str, start_mesh: dict, target_mesh: dict, 
+                    player_id: str = None, player_type: str = "HMN") -> bool:
         """
         Creates a new series in the database.
         All strikes will be associated with this series until start_series or swap_series is called
         
         :param series_id: A GUID (UUIDv4) that uniquely identified this series
-        :param start_mesh: JSON representation of the mesh
-        :param target_mesh_id: ID corresponding to target mesh in the database (0 if none)
+        :param start_mesh: JSON representation of the starting mesh
+        :param target_mesh: JSON representation of the target mesh
         :param player_id: Identifier for the player (human or RL agent)
         :param player_type: Type of player ("HMN" for human, "RL" for RL agent)
-        :param scoring_id: Identifier for scoring method (if applicable)
-        :param timestamp: Custom timestamp (if not provided, uses database default)
         :return: True if a new series was created, False if existing series was used
         """
 
         # Validate required parameters
         assert player_id is not None, "player_id must be provided"
         assert player_type in ["HMN", "SIM","RL"], "player_type must be either 'HMN', 'SIM', or 'RL'"
-        # Generate UUID if none provided
-        if series_id is None:
-            series_id = str(uuid.uuid4())
         
         # Check if series exists
         query = "SELECT count(*) FROM part_series WHERE id = ?"
@@ -306,14 +301,16 @@ class DBMS:
         
         # Convert start_mesh to JSON string if it's a dict
         start_mesh_json = json.dumps(start_mesh) if isinstance(start_mesh, dict) else start_mesh
+        target_mesh_json = json.dumps(target_mesh) if isinstance(target_mesh, dict) else target_mesh
+
         
         timestamp = datetime.datetime.now().isoformat()
         query = """
             INSERT INTO part_series 
-            (id, start_mesh, target_mesh_id, player_id, player_type, scoring_id, time_start) 
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            (id, start_mesh, target_mesh, player_id, player_type, time_start) 
+            VALUES (?, ?, ?, ?, ?, ?)
         """
-        params = (series_id, start_mesh_json, target_mesh_id, player_id, player_type, scoring_id, timestamp)
+        params = (series_id, start_mesh_json, target_mesh_json, player_id, player_type, timestamp)
         
         # Execute and commit
         cur = self.conn.cursor()
@@ -321,7 +318,7 @@ class DBMS:
         self.conn.commit()
         
         return True
-
+    #NOTE - as far as I can tell this is never used - can we delete it?
     def end_series(self, score: float) -> bool:
         """
         Method to end series and post score
@@ -375,8 +372,33 @@ class DBMS:
         cur = self.conn.cursor()
         cur.execute(query)
         self.current_step = cur.fetchone()[0]
+    
+    def get_series_info(self, id: str):
+        """
+        Returns the data associated with the series as a dictionary
+        where keys are column names and values are query results
+        """
+        self.ensure_connection()
+        query = f"SELECT * FROM part_series WHERE id = '{id}'"
+        cur = self.conn.cursor()
+        cur.execute(query)
+        
+        # Get column names from cursor description
+        column_names = [desc[0] for desc in cur.description]
+        
+        # Fetch the result
+        result = cur.fetchone()  # Assuming id is unique and returns only one row
+        
+        # If no result was found, return None
+        if result is None:
+            return None
+        
+        # Create a dictionary using column names as keys
+        result_dict = dict(zip(column_names, result))
+        
+        return result_dict
 
-    def get_series(self, id: str) -> "list[dict[str,object]]":
+    def get_strikes_by_series(self, id: str) -> "list[dict[str,object]]":
         """
         Returns all strikes associated with series
 
@@ -513,7 +535,7 @@ if __name__ == "__main__":
     # Try running the cogging example first
     # series_ids = db.get_series_ids()
     # print(series_ids)
-    # strikes = db.get_series(id="444896cc-cb15-4f52-b806-afab77dfd7c6")
+    # strikes = db.get_strikes_by_series(id="444896cc-cb15-4f52-b806-afab77dfd7c6")
     # print(strikes)
 
 

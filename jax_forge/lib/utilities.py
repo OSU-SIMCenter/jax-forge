@@ -1,13 +1,10 @@
-import re
-import os
-
 from jax_forge.jax_fem.generate_mesh import box_mesh_gmsh, get_meshio_cell_type, Mesh
-
 from scipy.spatial.transform import Rotation
-
+import pyvista as pv
 import jax.numpy as np
 import numpy as onp
-
+import re
+import os
 # ------- Global project root path for jax-forge ------ # 
 from pathlib import Path
 
@@ -81,6 +78,71 @@ def check_inside_box(points, box_center, box_size):
             abs(points[:, 2] - box_center[2]) <= box_size[2] / 2.0,
         ]
     ).all(axis=0)
+
+def get_tool_mesh(mesh, translation, rotation, press_info, num_presses):
+    planes = []
+    directions = np.array([0, 1, 2])
+    press_dir = np.array(press_info.direction)
+    # apply transformation to mesh
+    transformed_points = transform_points(mesh.obj.points, rotation, translation)
+    # find the directions we want to check against 
+    # (if direction is [0,1,0] we want to check indices 0,2 ignoring y)
+    directions_to_check = directions[~np.array(press_dir, dtype=bool)]
+    points_in_range = transformed_points[
+        (transformed_points[:, directions_to_check[0]] >= -1 * press_info.width / 2)
+        & (transformed_points[:, directions_to_check[0]] <= press_info.width / 2)
+        & (transformed_points[:, directions_to_check[1]] >= -1 * press_info.height / 2)
+        & (transformed_points[:, directions_to_check[1]] <= press_info.height / 2)
+    ]
+    direction_idx = press_info.direction.index(1)
+    vals = points_in_range[:, direction_idx]
+    max_points = max(vals)
+    # get plane mesh
+    offset = press_dir * 0.01
+    planes.append(
+        pv.Plane(
+            center=press_dir * max_points + offset,
+            direction=press_info.direction,
+            i_size=press_info.height,
+            j_size=press_info.width,
+        )
+    )
+    if num_presses == 2:
+        min_points = min(vals)
+        planes.append(
+            pv.Plane(
+                center=press_dir * min_points - offset,
+                direction=press_info.direction,
+                i_size=press_info.height,
+                j_size=press_info.width,
+            )
+        )
+    # rotate plane
+    for plane in planes:
+        plane.points = untransform_points(plane.points, rotation, translation)
+    return planes
+
+def extract_meshes(
+        
+    combined_meshes: dict, press_info, translation=[0, 0, 0], rotation=[0, 0, 0, 1], num_presses=1
+):
+    from jax_forge.lib.mesh_container import MeshContainer
+    # print("extracting strike")
+    part_meshes = []
+    tool_meshes = []
+    steps = len(combined_meshes["Steps"])
+    point_arrays = np.array(combined_meshes["Vertices"]).reshape(steps, -1).tolist()
+    for points_arr in point_arrays:
+        mesh = MeshContainer(
+            {"Vertices": points_arr, "Triangles": combined_meshes["Triangles"]},
+            is_surface=True,
+            standalone=True)
+        planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
+
+        part_meshes.append(mesh)
+        tool_meshes.append(planes)
+    return tool_meshes, part_meshes
+
 
 
 # -----------------Boundary Conditions-----------------#

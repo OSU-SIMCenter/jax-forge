@@ -1,7 +1,6 @@
-from scipy.spatial.transform import Rotation
-from jax_forge.lib.press_info import PressInfo
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
+from jax_forge.lib.utilities import get_tool_mesh
 import csv
 import os
 from pathlib import Path
@@ -9,58 +8,7 @@ import pyvista as pv
 import numpy as np
 import json
 
-
-def transform_points(points, quaternion, translation_vector):
-    return Rotation.from_quat(quaternion).apply(points) + translation_vector
-
-
-def untransform_points(points, quaternion, translation_vector):
-    return Rotation.from_quat(quaternion).inv().apply(np.array(points) - translation_vector)
-
-
-def get_tool_mesh(mesh, translation, rotation, press_info: PressInfo, num_presses):
-    planes = []
-    directions = np.array([0, 1, 2])
-    press_dir = np.array(press_info.direction)
-    # apply transformation to mesh
-    transformed_points = transform_points(mesh.obj.points, rotation, translation)
-    # find the directions we want to check against (if direction is [0,1,0] we want to check indices 0,2 ignoring y)
-    directions_to_check = directions[~np.array(press_dir, dtype=bool)]
-    points_in_range = transformed_points[
-        (transformed_points[:, directions_to_check[0]] >= -1 * press_info.width / 2)
-        & (transformed_points[:, directions_to_check[0]] <= press_info.width / 2)
-        & (transformed_points[:, directions_to_check[1]] >= -1 * press_info.height / 2)
-        & (transformed_points[:, directions_to_check[1]] <= press_info.height / 2)
-    ]
-    direction_idx = press_info.direction.index(1)
-    vals = points_in_range[:, direction_idx]
-    max_points = max(vals)
-    # get plane mesh
-    offset = press_dir * 0.01
-    planes.append(
-        pv.Plane(
-            center=press_dir * max_points + offset,
-            direction=press_info.direction,
-            i_size=press_info.height,
-            j_size=press_info.width,
-        ).triangulate()
-    )
-    if num_presses == 2:
-        min_points = min(vals)
-        planes.append(
-            pv.Plane(
-                center=press_dir * min_points - offset,
-                direction=press_info.direction,
-                i_size=press_info.height,
-                j_size=press_info.width,
-            ).triangulate()
-        )
-    # rotate plane
-    for plane in planes:
-        plane.points = untransform_points(plane.points, rotation, translation)
-    return planes
-
-
+#TODO - address why this extract meshes differs from jax_forge.utilities.extract_meshes
 def extract_meshes(
     combined_meshes: dict, press_info, translation=[0, 0, 0], rotation=[0, 0, 0, 1], num_presses=1
 ):
@@ -173,7 +121,7 @@ def write_combined_points_to_csv(mesh_data, step_num, strike_num, output_dir):
 
 def series_to_csv_writer(db, series_ids,out_path=None):
 
-    strikes_with_ids = [(id, db.get_series(id)) for id in series_ids]
+    strikes_with_ids = [(id, db.get_strikes_by_series(id)) for id in series_ids]
     valid_series_ids = [id for id, strike in strikes_with_ids if len(strike) != 0]
     dropped_ids = [id for id, strike in strikes_with_ids if len(strike) == 0]
     if dropped_ids:
@@ -187,7 +135,7 @@ def series_to_csv_writer(db, series_ids,out_path=None):
         output_dir = "data/csv"
     
     for id in valid_series_ids:
-        strikes = db.get_series(id)
+        strikes = db.get_strikes_by_series(id)
         series_dir = Path(output_dir,f"series_{id}")
         series_dir.mkdir(parents=True, exist_ok=True)
         output_triangles = series_dir / f"series_triangles.csv"

@@ -27,10 +27,14 @@ class DBMS:
         else:
             file_pattern = f"**/jax_forge/data_storage/{database_name}.db"
             files = glob.glob(file_pattern, recursive=True)
-            self._db_path = files[0]
-            self.current_series = None
+            
             if not files:
-                raise FileNotFoundError(f"Database file not found: {file_pattern}")
+                self._db_path = "jax-forge/jax_forge/data_storage/database.db"
+                self._create_empty_database()
+                # raise FileNotFoundError(f"Database file not found: {file_pattern}")
+            else:
+                self._db_path = files[0]
+                self.current_series = None
             self.conn = sqlite3.connect(self._db_path, check_same_thread=False)
 
     def __del__(self):
@@ -66,7 +70,7 @@ class DBMS:
                 CREATE TABLE IF NOT EXISTS "part_series" (
                     "id" TEXT PRIMARY KEY,
                     "start_mesh" TEXT,
-                    "target_mesh" TEXT,
+                    "target_mesh_id" INTEGER,
                     "fine_flag" INTEGER,
                     "weak_flag" INTEGER,
                     "player_id" TEXT,
@@ -96,6 +100,8 @@ class DBMS:
                     "series_id" TEXT,
                     "press_id" INTEGER,
                     "temperature" TEXT,
+                    "score" FlOAT,
+                    "score_type" TEXT,
                     CONSTRAINT "strike_part_series_id_fk" FOREIGN KEY ("series_id") REFERENCES "part_series" ("id")
                 )
             ''')
@@ -246,6 +252,8 @@ class DBMS:
         press_id: int,
         current_series=None,
         current_step=None,
+        score: int=0,
+        score_type: str=""
     ) -> bool:
         """
         Records a simulation hit to the database
@@ -261,15 +269,20 @@ class DBMS:
             self.current_step += 1  # Increment step counter
             current_series = self.current_series
             current_step = self.current_step
-        query = f"INSERT INTO strike (position, rotation, result, step_number, series_id, press_id)\
-                VALUES ('{json.dumps(position)}', '{json.dumps(rotation)}', '{json.dumps(result)}', \
-                '{current_step}', '{current_series}', {press_id})"
+        
+        query = """
+            INSERT INTO strike
+            (position, rotation, result, step_number, series_id, press_id, score, score_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """
+        params = ({json.dumps(position)}, {json.dumps(rotation)}, {json.dumps(result)},
+                {current_step}, {current_series}, {press_id}, {score}, {score_type})
         cur = self.conn.cursor()
         cur.execute(query)
         self.conn.commit()
         return True
 
-    def start_series(self, series_id: str, start_mesh: dict, target_mesh: dict, 
+    def start_series(self, series_id: str, start_mesh: dict, target_mesh_id: int, 
                     player_id: str = None, player_type: str = "HMN") -> bool:
         """
         Creates a new series in the database.
@@ -277,7 +290,7 @@ class DBMS:
         
         :param series_id: A GUID (UUIDv4) that uniquely identified this series
         :param start_mesh: JSON representation of the starting mesh
-        :param target_mesh: JSON representation of the target mesh
+        :param target_mesh_id: Target Id as an integer of the target mesh
         :param player_id: Identifier for the player (human or RL agent)
         :param player_type: Type of player ("HMN" for human, "RL" for RL agent)
         :return: True if a new series was created, False if existing series was used
@@ -301,13 +314,13 @@ class DBMS:
         
         # Convert start_mesh to JSON string if it's a dict
         start_mesh_json = json.dumps(start_mesh) if isinstance(start_mesh, dict) else start_mesh
-        target_mesh_json = json.dumps(target_mesh) if isinstance(target_mesh, dict) else target_mesh
+        target_mesh_json = json.dumps(target_mesh_id) if isinstance(target_mesh_id, int) else target_mesh_id
 
         
         timestamp = datetime.datetime.now().isoformat()
         query = """
             INSERT INTO part_series 
-            (id, start_mesh, target_mesh, player_id, player_type, time_start) 
+            (id, start_mesh, target_mesh_id, player_id, player_type, time_start) 
             VALUES (?, ?, ?, ?, ?, ?)
         """
         params = (series_id, start_mesh_json, target_mesh_json, player_id, player_type, timestamp)
@@ -529,8 +542,9 @@ class DBMS:
 
 
 if __name__ == "__main__":
-    db = DBMS(db_path="/Users/josh/coding_projects/rl_proj/jax-forgeRL/logs/crossq_03-12-2025/crossq_03-12-2025-database.db",new=False)
-    db.create_backup(timestamp=False)
+    db = DBMS(db_path=None,new=True)
+    # db.create_backup(timestamp=False)
+
     # Note requires series to already be in the database
     # Try running the cogging example first
     # series_ids = db.get_series_ids()

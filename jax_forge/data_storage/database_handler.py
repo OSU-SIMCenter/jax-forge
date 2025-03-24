@@ -136,11 +136,20 @@ class DBMS:
             
             # Create target_meshes table
             self.conn.execute('''
-                CREATE TABLE IF NOT EXISTS "target_meshes" (
-                    "id" INTEGER PRIMARY KEY,
+                CREATE TABLE IF NOT EXISTS "mesh_library" (
+                    "mesh_id" INTEGER PRIMARY KEY,
+                    "mesh_name" TEXT,
                     "mesh_definition" TEXT
                 )
             ''')
+            
+            default_mesh_dict = get_project_mesh_dict()
+            default_meshes = [(mesh_data["mesh_id"], mesh_name, 
+                            json.dumps(json.load((open(mesh_data["json_path"])))))
+                            for mesh_name, mesh_data in default_mesh_dict.items()
+                            ]
+            self.conn.executemany("INSERT INTO mesh_library (mesh_id, mesh_name, mesh_definition) VALUES (?, ?, ?)",
+                                  default_meshes)
             
             # Populate press_info table with default press tools
             default_presses = [

@@ -70,6 +70,18 @@ class MeshContainer:
             gmsh.finalize()
         return mesh
     
+    @classmethod # a helper method for converting surface obj representations to MeshContainers
+    def from_json(cls, mesh_path):
+        with open(mesh_path, 'r') as file:
+            gmsh.initialize()
+            gmsh.option.setNumber("General.Verbosity", 0)
+            mesh = cls(meshio.read(file, file_format='obj'), 
+                    is_surface=True, 
+                    is_json=True,
+                    tmp_filepath=get_jaxforge_root() / "tmp")
+            gmsh.finalize()
+        return mesh
+    
     def __compute_face_normals(self, faces):
         vertices = self.vtk.points
         v0 = vertices[faces[:, 0]]

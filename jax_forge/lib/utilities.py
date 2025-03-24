@@ -5,11 +5,43 @@ import jax.numpy as np
 import numpy as onp
 import re
 import os
+from typing import Dict
 # ------- Global project root path for jax-forge ------ # 
 from pathlib import Path
 
-def get_project_root() -> Path:
+def get_jaxforge_root() -> Path:
     return Path(__file__).parent.parent
+
+# ------- Mesh Path Definitions -------- #
+def get_project_mesh_dict() -> Dict:
+    mesh_path = get_jaxforge_root() / "meshes"
+    obj_mesh_path = mesh_path / "obj"
+    json_mesh_path = mesh_path / "json"
+
+    
+    mesh_names = ["proc_cyl_stock", 
+                       "ref_cyl_stock", 
+                       "target_rect", 
+                       "target_totempole1"]
+    
+    descs = ["Basic cylindrical stock with excess length",
+             "Reference volume cylindrical stock for volume calculations",
+             "Totempole made by Brian, manufactured on the AgilityForge on 02/06/2025 \
+                                                            Cyl -> Oct -> Rect Faces",
+              "Placeholder for Tie_Rod Geo"]
+    mesh_dict = {}
+    for i, (name, desc) in enumerate(zip(mesh_names,descs)):
+        mesh_dict.update({
+             name: {
+            "mesh_id" : i,
+            "desc" : desc,
+            "obj_path" : obj_mesh_path / f"{name}.obj",
+            "json_path" : json_mesh_path / f"{name}.json"
+            }
+        })
+    
+    return mesh_dict
+
 
 # -----------------Logging and Data Handling-----------------#
 

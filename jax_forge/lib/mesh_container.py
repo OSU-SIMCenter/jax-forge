@@ -6,11 +6,12 @@ import numpy as np
 from collections import Counter
 from scipy.spatial import cKDTree
 from pathlib import Path
-from jax_forge.lib.utilities import get_project_root
+from jax_forge.lib.utilities import get_jaxforge_root
+
 
 class MeshContainer:
     """
-    This class hold the references to a surface and volumetric mesh. These two meshes represent the
+    This class holds the references to a surface and volumetric mesh. These two meshes represent the
     same geometry and will always be in sync. When creating an instance, you can supply a json of
     either the surface or volumetric mesh. Conversely, you can also supply meshio representation of
     either. Default for meshio representation is for a volumetric mesh.
@@ -34,7 +35,7 @@ class MeshContainer:
     """
 
     def __init__(self, mesh, is_json=True, is_surface=False, standalone=False,tmp_filepath=None):
-        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else get_project_root() / Path("tmp")
+        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else get_jaxforge_root() / Path("tmp")
         self.tmp_obj = self.tmp_filepath / "tmp.obj"
         self.tmp_stl = self.tmp_filepath / "tmp.stl"
         self.tmp_vtk = self.tmp_filepath / "tmp.vtk"
@@ -56,7 +57,19 @@ class MeshContainer:
                 self.vtk = mesh
             if not standalone:
                 self.get_surface(True)
-
+                
+    @classmethod # a helper method for converting surface obj representations to MeshContainers
+    def from_obj(cls, mesh_path):
+        with open(mesh_path, 'r') as file:
+            gmsh.initialize()
+            gmsh.option.setNumber("General.Verbosity", 0)
+            mesh = cls(meshio.read(file, file_format='obj'), 
+                    is_surface=True, 
+                    is_json=False,
+                    tmp_filepath=get_jaxforge_root() / "tmp")
+            gmsh.finalize()
+        return mesh
+    
     def __compute_face_normals(self, faces):
         vertices = self.vtk.points
         v0 = vertices[faces[:, 0]]
@@ -151,6 +164,7 @@ class MeshContainer:
         pruned_faces = inverse_mapping.reshape(original_shape)
 
         return pruned_points, pruned_faces
+
 
     def get_surface(self, do_not_flip=False):
         """

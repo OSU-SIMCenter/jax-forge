@@ -1,5 +1,5 @@
 from jax_forge.lib.press_info import PressInfo
-import uuid
+from jax_forge.lib.utilities import get_jaxforge_root, get_project_mesh_dict
 import sqlite3
 import glob
 import json
@@ -7,14 +7,45 @@ import datetime
 import os
 import shutil
 import datetime
-from pathlib import Path
+
 
 class DBMS:
+    """
+    Database Management System for handling SQLite database connections and operations.
+    
+    This class provides database management functionality with different behavior for 
+    developers and end users:
+    
+    For developers:
+    - Allows explicit control over database location through db_path parameter
+    - Provides 'new' flag to create fresh database files for testing
+    - Prevents accidental overwriting of existing databases unless explicitly requested
+    
+    For end users:
+    - Automatically finds or creates a database in the standard location
+    - Creates a new database on first run if none exists
+    - Connects to the existing database on subsequent runs
+    
+    Parameters:
+    -----------
+    db_path : str or Path, optional
+        Explicit path to the database file. If None, uses default location.
+    database_name : str, default="database"
+        Name of the database when using default paths.
+    new : bool, optional
+        If True, creates a new empty database regardless of whether one already exists.
+        If False/None and db_path is provided, raises an error if the path doesn't exist.
+    
+    Raises:
+    -------
+    FileNotFoundError
+        When db_path is specified, new=False, and the database file doesn't exist.
+    """
     def __init__(self, db_path=None, database_name="database", new=None):
-        # Store original parameters for reconnection
+
         self._db_path = db_path
         self._database_name = database_name
-    
+        
         if db_path is not None:
             if new:
                 self._create_empty_database()
@@ -25,17 +56,14 @@ class DBMS:
                 else:
                     raise FileNotFoundError(f"Database file not found: {self._db_path}")
         else:
-            file_pattern = f"**/jax_forge/data_storage/{database_name}.db"
-            files = glob.glob(file_pattern, recursive=True)
+            # Set the default path when db_path is None
+            self._db_path = get_jaxforge_root() / "data_storage/database.db"
             
-            if not files:
-                self._db_path = "jax-forge/jax_forge/data_storage/database.db"
+            if new or not self._db_path.exists():
                 self._create_empty_database()
-                # raise FileNotFoundError(f"Database file not found: {file_pattern}")
             else:
-                self._db_path = files[0]
                 self.current_series = None
-            self.conn = sqlite3.connect(self._db_path, check_same_thread=False)
+                self.conn = sqlite3.connect(self._db_path, check_same_thread=False)
 
     def __del__(self):
         self.close()
@@ -275,10 +303,10 @@ class DBMS:
             (position, rotation, result, step_number, series_id, press_id, score, score_type)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """
-        params = ({json.dumps(position)}, {json.dumps(rotation)}, {json.dumps(result)},
-                {current_step}, {current_series}, {press_id}, {score}, {score_type})
+        params = (json.dumps(position), json.dumps(rotation), json.dumps(result),
+                current_step, current_series, press_id, score, score_type)
         cur = self.conn.cursor()
-        cur.execute(query)
+        cur.execute(query,params)
         self.conn.commit()
         return True
 

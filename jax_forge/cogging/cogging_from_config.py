@@ -2,6 +2,7 @@ from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
 from jax_forge.data_storage.series_viewer import visualize_series_parallel
+from jax_forge.lib.utilities import get_jaxforge_root, get_project_mesh_dict
 from scipy.spatial.transform import Rotation
 import numpy as np
 import pyvista as pv
@@ -31,45 +32,23 @@ def init_run(db):
     press_info = db.get_presses(press_id)
     print(f"Building press with (w x h) {press_info.width, press_info.height}")    
 
-    #load the "safety" mesh for finding minimum translation
-    ref_mesh_path = "**/cylindrical/refstock.obj"
-    files = glob.glob(ref_mesh_path, recursive=True)
-    ref_mesh_path = files[0]
+    mesh_dict = get_project_mesh_dict()
+    ref_mesh_path = mesh_dict["ref_cyl_stock"].get('path')    
+    proc_mesh_path = mesh_dict["proc_cyl_stock"].get('path')
+    # target_mesh_path = mesh_dict["target_rect"].get('path')
 
-    with open(ref_mesh_path, "r") as file:
-        gmsh.initialize()
-        gmsh.option.setNumber("General.Verbosity", 0)
-        ref_mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
-        gmsh.finalize()
-        print("Starting series:", series_id)
-    
-    #load the starting mesh for cogging (note: it is longer than the ref mesh)
-    start_mesh_path = "**/cylindrical/procstock.obj"
-    files = glob.glob(start_mesh_path, recursive=True)
-    start_mesh_path = files[0]
-    with open(start_mesh_path, "r") as file:
-        gmsh.initialize()
-        gmsh.option.setNumber("General.Verbosity", 0)
-        proc_mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
-        gmsh.finalize()
-
-    #load the starting mesh for cogging (note: it is longer than the ref mesh)
-    target_mesh_path = "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/rectangular/pv_rect2.obj"
-    files = glob.glob(target_mesh_path, recursive=True)
-    target_mesh_path = files[0]
-    with open(target_mesh_path, "r") as file:
-        gmsh.initialize()
-        gmsh.option.setNumber("General.Verbosity", 0)
-        target_mesh = MeshContainer(meshio.read(file,"obj"), is_surface=True, is_json=False)
-        gmsh.finalize()
-
+    ref_mesh = MeshContainer.from_obj(ref_mesh_path)
+    proc_mesh = MeshContainer.from_obj(proc_mesh_path)
+    # target_mesh = MeshContainer.from_obj(target_mesh_path)
+    # NOTE - in this cogging simulation we don't actually have a target mesh
+    # but its nice to keep track of the goal we had in mind for downstream usecases
 
     print("Starting series:", series_id)
     
     db.start_series(
                     series_id=series_id, 
                     start_mesh=proc_mesh.serialize_obj(), 
-                    target_mesh=target_mesh.serialize_obj(),
+                    target_mesh_id=mesh_dict["target_rect"].get("mesh_id"),
                     player_id=player_id, 
                     player_type="SIM"
     )
@@ -170,7 +149,7 @@ if __name__ == "__main__":
         configs = yaml.safe_load(f)
 
     db = DBMS(db_path="jax-forge/jax_forge/data_storage/safe_stock_cogging.db",new=False)
-    goal_mesh = pv.read("/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/rectangular/pv_rect2.obj")
+    goal_mesh = get_project_mesh_dict()["target_rect"].get("path")
 
     execute_runs(db,configs,specific_sequence="cyl_to_rect",
                  goal_mesh=goal_mesh,plotting=True)

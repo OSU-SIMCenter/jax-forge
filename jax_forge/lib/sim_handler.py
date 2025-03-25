@@ -111,15 +111,27 @@ class SimulationHandler:
         )  # 3 x num_points
         return [checks, vecs, displacements]
 
-    def get_custom_thermal_dirichlet_bc_info(self):
+    def get_custom_thermal_dirichlet_bc_info(self, bounds = None, temp_diff = 0):
         # vecs = [temp]
         # temperature_differences = [t1,t2,t3...(num_points)]
         # difference from base/room temperature, 0 = no change (room temp)
         # checks = [false,true,false,false...(num_points)]
         vecs = [0]
-        temperature_differences = onp.zeros((1, self.mesh.vtk.points.shape[0], 1))
-        checks = onp.full((1, self.mesh.vtk.points.shape[0]), False)
-        checks[0][onp.unique(self.mesh.extract_faces())] = True
+        if bounds:
+            checks = onp.repeat(
+                onp.isclose(self.mesh.vtk.points[..., 0], (bounds[0]+bounds[1])/2., atol=abs(bounds[0]-bounds[1])/2.)[
+                    onp.newaxis, ...
+                ],
+                len(vecs),
+                axis=0,
+            )
+            temperature_differences = onp.zeros(checks.shape)[..., onp.newaxis]
+            temperature_differences[vecs, checks[0]] = temp_diff
+        else:
+            checks = onp.full((1, self.problem.mesh[1].points.shape[0]), False)
+            temperature_differences = onp.zeros(checks.shape)[..., onp.newaxis]
+            # checks[0][onp.unique(self.mesh.extract_faces())] = True
+        
         return [checks, vecs, temperature_differences]
 
     def execute_simulation(
@@ -128,6 +140,8 @@ class SimulationHandler:
         quaternion: "list[float]",
         translation_vector: "list[float]",
         step_size: float = 0.01,
+        heating_bounds: "list[float]" = None,
+        heating_temperature_diff: float = 0
     ) -> "MeshContainer":
 
         self.__setup_logging()
@@ -145,7 +159,7 @@ class SimulationHandler:
                 self.mesh,
                 self.data_dir,
                 self.get_custom_plasticity_dirichlet_bc_info(),
-                self.get_custom_thermal_dirichlet_bc_info(),
+                self.get_custom_thermal_dirichlet_bc_info(heating_bounds, heating_temperature_diff),
             )
         elif isinstance(self.problem, Plasticity):
             simulation = PlasticitySim(
@@ -157,6 +171,7 @@ class SimulationHandler:
         num_steps = force // step_size if not step_size == 0 else 25
         for i in range(num_steps):
             print(f"STEP {i+1}")
+            if i == 1 and isinstance(self.problem, ThermalMechanical): simulation.custom_thermal_dirichlet_bc_info = None
             simulation.update(dirichlet_bc_info=True)
             res_val = simulation.res_vals[-1]
             if res_val > 1:
@@ -183,6 +198,8 @@ class SimulationHandler:
         quaternion: "list[float]",
         translation_vector: "list[float]",
         initial_step_size: float = 0.03,
+        heating_bounds: "list[float]" = None,
+        heating_temperature_diff: float = 0
     ) -> MeshContainer:
         # --------------------------SETUP--------------------------
         self.__setup_logging()
@@ -213,7 +230,7 @@ class SimulationHandler:
                 self.mesh,
                 self.data_dir,
                 self.get_custom_plasticity_dirichlet_bc_info(),
-                self.get_custom_thermal_dirichlet_bc_info(),
+                self.get_custom_thermal_dirichlet_bc_info(heating_bounds, heating_temperature_diff),
             )
         elif isinstance(self.problem, Plasticity):
             simulation = PlasticitySim(

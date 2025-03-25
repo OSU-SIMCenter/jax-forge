@@ -48,7 +48,6 @@ class ThermalMechanicalSim:
             checks, displacements = press.get_checks_and_displacements(
                 self.problem, [self.sol_list[0]], [self.prev_sol_list[0]]
             )
-            predicted_displacements += displacements
             combined_displacements[press.vecs] += displacements
             combined_checks[press.vecs] = onp.array(
                 [
@@ -62,17 +61,15 @@ class ThermalMechanicalSim:
         # print(combined_checks)
 
         if custom_plasticity_dirichlet_bc_info:
-            custom_checks = custom_plasticity_dirichlet_bc_info[0]
-            custom_vecs = custom_plasticity_dirichlet_bc_info[1]
-            custom_displacements = custom_plasticity_dirichlet_bc_info[2]
-            combined_displacements_custom_vecs = combined_displacements[custom_vecs]
-            combined_displacements_custom_vecs[custom_checks[custom_vecs]] = custom_displacements[
-                custom_checks[custom_vecs]
-            ]
-            combined_displacements[custom_vecs] = combined_displacements_custom_vecs
+            custom_checks, custom_vecs, custom_displacements = custom_plasticity_dirichlet_bc_info
+            for vec in custom_vecs:
+                combined_displacements[vec, custom_checks[vec]] = custom_displacements[vec, custom_checks[vec]]
             combined_checks[custom_vecs] = onp.array(
                 [combined_checks[custom_vecs], custom_checks[custom_vecs]]
             ).any(axis=0)
+
+        for vec in [0, 1, 2]:
+            predicted_displacements[combined_checks[vec], vec] = combined_displacements[vec, combined_checks[vec], vec]
 
         # print("HERE")
         # print(combined_checks)
@@ -103,21 +100,16 @@ class ThermalMechanicalSim:
     def get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(
         self, custom_thermal_dirichlet_bc_info=None
     ):
+        predicted_temperature_differences = onp.copy(self.sol_list[1])
+        temperature_differences = onp.repeat(predicted_temperature_differences[onp.newaxis, ...], 1, axis=0)
         checks = onp.full((1, self.problem.mesh[1].points.shape[0]), False)
-        checks[0][self.surface_inds] = True
-        temperature_differences = onp.zeros(checks.shape)[..., onp.newaxis]
 
         if custom_thermal_dirichlet_bc_info:
-            custom_checks = custom_thermal_dirichlet_bc_info[0]
-            custom_vecs = custom_thermal_dirichlet_bc_info[1]
-            custom_temperature_differences = custom_thermal_dirichlet_bc_info[2]
-            temperature_differences[custom_checks[0]] = custom_temperature_differences[0][
-                custom_checks[0]
-            ]
-            checks[custom_checks[0]] = custom_checks[0][custom_checks[0]]
+            custom_checks, custom_vecs, custom_temperature_differences = custom_thermal_dirichlet_bc_info
+            temperature_differences[custom_vecs, custom_checks[0]] = custom_temperature_differences[custom_vecs, custom_checks[0]]
+            checks[custom_vecs] = onp.array([checks[custom_vecs], custom_checks[custom_vecs]]).any(axis=0)
 
-        predicted_temperature_differences = onp.copy(self.sol_list[1])
-        predicted_temperature_differences[checks[0]] = temperature_differences[0][checks[0]]
+        predicted_temperature_differences[checks[0]] = temperature_differences[0, checks[0]]
 
         # print("CHECKS")
         # print(checks.shape)
@@ -128,6 +120,7 @@ class ThermalMechanicalSim:
         # print("PREDICTED_TEMPERATURE_DIFFS")
         # print(predicted_temperature_differences.shape)
         # print(predicted_temperature_differences[...,0])
+        print(predicted_temperature_differences)
 
         return (
             get_dirichlet_bc_info(
@@ -194,8 +187,15 @@ class ThermalMechanicalSim:
         problem.fes[0].update_Dirichlet_boundary_conditions(dirichlet_bc_info[0])
         problem.fes[1].update_Dirichlet_boundary_conditions(dirichlet_bc_info[1])
         solver_options = {
-            "petsc_solver": {"ksp_type": "cg", "pc_type": "jacobi"},
-            "initial_guess": initial_guess,
+            'petsc_solver': {
+                'ksp_type': 'gmres',
+                'pc_type': 'eisenstat',    # Eisenstat preconditioner - cheaper than full ILU
+                'ksp_gmres_restart': 30,   # Smaller restart value for memory efficiency
+                'ksp_rtol': 1e-4,
+                'ksp_max_it': 1000,
+                'ksp_monitor': None
+            },
+            'initial_guess': initial_guess
         }
         # solver_options = {'petsc_solver': {'ksp_type': 'bcgsl', 'pc_type': 'ilu'}, 'initial_guess': initial_guess}
         # solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}

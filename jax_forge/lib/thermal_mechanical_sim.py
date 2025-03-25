@@ -120,7 +120,6 @@ class ThermalMechanicalSim:
         # print("PREDICTED_TEMPERATURE_DIFFS")
         # print(predicted_temperature_differences.shape)
         # print(predicted_temperature_differences[...,0])
-        print(predicted_temperature_differences)
 
         return (
             get_dirichlet_bc_info(

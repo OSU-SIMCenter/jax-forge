@@ -261,9 +261,9 @@ class DBMS:
         :param [mesh_id]: The id referencing the mesh in the database
         :reuturn: JSON definition of target mesh, represents obj
         """
-        print("getting target mesh with id ", mesh_id)
+        print("getting target mesh with mesh_id ", mesh_id)
         # Get mesh data from the database
-        query = f"SELECT mesh_definition FROM target_meshes WHERE id = {mesh_id}"
+        query = f"SELECT mesh_definition FROM mesh_library WHERE mesh_id = {mesh_id}"
         cur = self.conn.cursor()
         cur.execute(query)
         mesh = cur.fetchone()

@@ -1,6 +1,6 @@
 import meshio
 import gmsh
-import os
+import json
 import math
 import numpy as np
 from collections import Counter
@@ -58,8 +58,9 @@ class MeshContainer:
             if not standalone:
                 self.get_surface(True)
                 
-    @classmethod # a helper method for converting surface obj representations to MeshContainers
+    @classmethod
     def from_obj(cls, mesh_path):
+        """A helper method for converting surface obj representations to MeshContainers"""
         with open(mesh_path, 'r') as file:
             gmsh.initialize()
             gmsh.option.setNumber("General.Verbosity", 0)
@@ -70,16 +71,28 @@ class MeshContainer:
             gmsh.finalize()
         return mesh
     
-    @classmethod # a helper method for converting surface obj representations to MeshContainers
+    @classmethod 
     def from_json(cls, mesh_path):
+        """A helper method for converting surface json representations to MeshContainers"""
         with open(mesh_path, 'r') as file:
             gmsh.initialize()
             gmsh.option.setNumber("General.Verbosity", 0)
-            mesh = cls(meshio.read(file, file_format='obj'), 
+            mesh = cls(json.load(file), 
                     is_surface=True, 
                     is_json=True,
                     tmp_filepath=get_jaxforge_root() / "tmp")
             gmsh.finalize()
+        return mesh
+    
+    @classmethod 
+    def from_db(cls, vertices: list, triangles: list):
+        """A helper method for converting creating MeshContainers directly from the DB JSON buffer data"""
+        mesh = MeshContainer(
+            {"Vertices": vertices, "Triangles": triangles},
+            is_surface=True,
+            standalone=True
+        )
+        
         return mesh
     
     def __compute_face_normals(self, faces):

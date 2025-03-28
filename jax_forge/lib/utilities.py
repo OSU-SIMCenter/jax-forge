@@ -5,7 +5,7 @@ import jax.numpy as np
 import numpy as onp
 import re
 import os
-from typing import Dict
+from typing import Dict, List, Tuple
 # ------- Global project root path for jax-forge ------ # 
 from pathlib import Path
 
@@ -79,19 +79,21 @@ def get_default_meshio_box_mesh(data_dir, ele_type="TET4"):
         Nx=4, Ny=4, Nz=4, Lx=2.0, Ly=2.0, Lz=2.0, data_dir=data_dir, ele_type=ele_type
     )
 
-
 def convert_meshio_to_jaxfem(meshio_mesh, ele_type="TET4"):
     cell_type = get_meshio_cell_type(ele_type)
     return Mesh(meshio_mesh.points, meshio_mesh.cells_dict[cell_type])
 
+def quat_to_eulerxyz(quaternion):
+    return Rotation.from_quat(quaternion).as_euler('xyz',degrees=True)
+
+def eulerxyz_to_quat(xyz_degtuple):
+    return Rotation.from_euler('xyz',xyz_degtuple,degrees=True).as_quat()
 
 def transform_points(points, quaternion, translation_vector):
     return Rotation.from_quat(quaternion).apply(points) + translation_vector
 
-
 def untransform_points(points, quaternion, translation_vector):
     return Rotation.from_quat(quaternion).inv().apply(onp.array(points) - translation_vector)
-
 
 def check_inside_rect(points, rect_center, rect_size):
     return onp.array(
@@ -154,25 +156,35 @@ def get_tool_mesh(mesh, translation, rotation, press_info, num_presses):
         plane.points = untransform_points(plane.points, rotation, translation)
     return planes
 
-def extract_meshes(
-        
-    combined_meshes: dict, press_info, translation=[0, 0, 0], rotation=[0, 0, 0, 1], num_presses=1
-):
+def extract_meshes( 
+    combined_meshes: dict, 
+    press_info: "PressInfo", 
+    translation=[0, 0, 0], 
+    rotation=[0, 0, 0, 1], 
+    num_presses=1,
+    to_pyvista = False
+) -> Tuple[List["MeshContainer"], List["MeshContainer"]]:
+    
     from jax_forge.lib.mesh_container import MeshContainer
-    # print("extracting strike")
     part_meshes = []
     tool_meshes = []
     steps = len(combined_meshes["Steps"])
     point_arrays = np.array(combined_meshes["Vertices"]).reshape(steps, -1).tolist()
+    
     for points_arr in point_arrays:
-        mesh = MeshContainer(
-            {"Vertices": points_arr, "Triangles": combined_meshes["Triangles"]},
-            is_surface=True,
-            standalone=True)
+        mesh = MeshContainer.from_db(vertices=points_arr, 
+                                     triangles=combined_meshes["Triangles"])
         planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
-
-        part_meshes.append(mesh)
+        
+        if to_pyvista:
+            part_meshes.append(pv.from_meshio(mesh.obj).extract_surface())
+        else:
+            part_meshes.append(mesh)
+        
         tool_meshes.append(planes)
+
+            
+    
     return tool_meshes, part_meshes
 
 

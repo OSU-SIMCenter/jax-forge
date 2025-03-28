@@ -103,7 +103,8 @@ def create_combined_parallel(meshes, planes, goal_mesh=None, name='animation.gif
     out_path = os.path.join(out_path, name)
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    
+    #TODO - fix this so we don't need to write to a tmp.obj file - extract_meshes
+    # already returns pv.meshes for planes so it can return pv.meshes for part_meshes
     # Calculate global bounds from all meshesas meshcontainers
     print("Calculating global bounds...")
     all_bounds = []

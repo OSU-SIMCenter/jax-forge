@@ -3,6 +3,7 @@ from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
 from jax_forge.data_storage.series_viewer import visualize_series_parallel
 from jax_forge.lib.utilities import get_jaxforge_root, get_project_mesh_dict
+from jax_forge.lib.utilities import eulerxyz_to_quat
 from scipy.spatial.transform import Rotation
 import numpy as np
 import pyvista as pv
@@ -33,12 +34,12 @@ def init_run(db):
     print(f"Building press with (w x h) {press_info.width, press_info.height}")    
 
     mesh_dict = get_project_mesh_dict()
-    ref_mesh_path = mesh_dict["ref_cyl_stock"].get('path')    
-    proc_mesh_path = mesh_dict["proc_cyl_stock"].get('path')
+    ref_mesh_path = mesh_dict["ref_cyl_stock"].get('json_path')    
+    proc_mesh_path = mesh_dict["proc_cyl_stock"].get('json_path')
     # target_mesh_path = mesh_dict["target_rect"].get('path')
 
-    ref_mesh = MeshContainer.from_obj(ref_mesh_path)
-    proc_mesh = MeshContainer.from_obj(proc_mesh_path)
+    ref_mesh = MeshContainer.from_json(ref_mesh_path)
+    proc_mesh = MeshContainer.from_json(proc_mesh_path)
     # target_mesh = MeshContainer.from_obj(target_mesh_path)
     # NOTE - in this cogging simulation we don't actually have a target mesh
     # but its nice to keep track of the goal we had in mind for downstream usecases
@@ -108,8 +109,7 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
             t = [strike_pos, 0, 0]
 
             for strike in sequence:
-                rotations = [Rotation.from_euler("xyz", tuple(rot), degrees=True).as_quat() \
-                             for rot in strike["rotations"]]
+                rotations = [eulerxyz_to_quat(tuple(rot))for rot in strike["rotations"]]
                 depths = strike["depths"]
                 for d in depths:
                     for r in rotations:
@@ -148,7 +148,7 @@ if __name__ == "__main__":
     with open(config_cog_path, "r") as f:
         configs = yaml.safe_load(f)
 
-    db = DBMS(db_path="jax-forge/jax_forge/data_storage/safe_stock_cogging.db",new=False)
+    db = DBMS(db_path="jax-forge/jax_forge/data_storage/safe_stock_cogging2.db",new=True)
     goal_mesh = get_project_mesh_dict()["target_rect"].get("path")
 
     execute_runs(db,configs,specific_sequence="cyl_to_rect",

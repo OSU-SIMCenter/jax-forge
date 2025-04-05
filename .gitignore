@@ -2,6 +2,11 @@
 /data/runs
 /data/gifs
 /data/csv
+/jax_forge/tmpviz
+/jax_forge/tmp/tmp.obj
+/jax_forge/tmp/tmp.stl
+/jax_forge/tmp/tmp.vtk
+
 .devcontainer
 tmp.obj
 .DS_Store

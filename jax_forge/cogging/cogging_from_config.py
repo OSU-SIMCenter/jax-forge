@@ -2,26 +2,16 @@ from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
 from jax_forge.data_storage.series_viewer import visualize_series_parallel
-from jax_forge.lib.utilities import get_jaxforge_root, get_project_mesh_dict
+from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
 from jax_forge.lib.utilities import eulerxyz_to_quat
-from scipy.spatial.transform import Rotation
-import numpy as np
 import pyvista as pv
-import json
-from io import StringIO
-import gmsh
+import numpy as np
 import uuid
 import glob
 import yaml
 import math
 from tqdm import tqdm
-import meshio
 
-# def init_meshes(ref_mesh: pv.PolyData,proc_mesh: pv.PolyData):
-#     #initialize the meshes for cogging and align them with a "reference" mesh
-#     # for establishing safe boundaries
-
-#     return(safe_x_mi)
 
 def init_run(db):
     series_id = str(uuid.uuid4())
@@ -59,11 +49,10 @@ def init_run(db):
     min_safe_x = np.min(ref_mesh.vtk.points[:,0])
     sim_handler = SimulationHandler(press_info=press_info, mesh_data=proc_mesh)
 
- 
     return (series_id, sim_handler, press_id, min_safe_x)
 
 
-def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=False):
+def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=False, add_noise=False):
 
     # Run multiple sequences - different geometries
     keys_to_process = [specific_sequence] if specific_sequence else list(configs.keys())
@@ -86,9 +75,6 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
         # # step over by press width (20-30% overlap)
         overlap_factor = 0.30
         length_hits = math.ceil(start_length / (1-overlap_factor)*press_w)
-        total_steps = length_hits * sum(len(strike["depths"]) * len(strike["rotations"] * 2) for strike in sequence)
-
- 
 
         # flip order for tool vs part convention
         translations_queue = [x for x in np.linspace(-min_safe_x, -x_max,  length_hits)]
@@ -108,14 +94,35 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
             strike_pos = translations_queue.pop(0)
             t = [strike_pos, 0, 0]
 
+            # Add noise to translation if enabled
+            if add_noise:
+                # Generate noise proportional to magnitude for each component
+                t_n_scale = 0.05
+                t_n_width = abs(np.array(t))*t_n_scale
+                translation_noise = np.random.normal(-t_n_width, t_n_width)
+                t = list(np.array(t) + translation_noise)
+
             for strike in sequence:
-                rotations = [eulerxyz_to_quat(tuple(rot))for rot in strike["rotations"]]
+                rotations = [list(rot) for rot in strike["rotations"]]
                 depths = strike["depths"]
                 for d in depths:
+                    if add_noise:
+                        d_n_scale = 0.05
+                        d_n_width = abs(d) * d_n_scale
+                        depth_noise = np.random.normal(-d_n_width,d_n_width)
+                        d = d + depth_noise
                     for r in rotations:
+                        if add_noise:
+                            r_n_width = 180*0.025
+                            angle_noise = np.random.normal(-r_n_width, r_n_width) #gen noise randomly up to 2.5% of 180 degrees
+                            r[0] = r[0] + angle_noise
+                            
+                        r = eulerxyz_to_quat(r)
+                            
                         _ = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
                         final_meshes = sim_handler.get_unity_result()
-                        db.record_action(list(t), list(r), final_meshes, press_id)
+                        print(f"translation {t}, rotation{r}, depth {d}")
+                        # db.record_action(list(t), list(r), final_meshes, press_id)
                         # Update progress after completing a rotation-depth combination
                         steps_completed += 1
                         pbar.update(1)
@@ -138,21 +145,20 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
         print(f"\nSequence {key} completed. Total simulation steps: {steps_completed}")
     
     if plotting:
-        visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/gifs")
+        visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/rand_cogging")
 
 
 if __name__ == "__main__":
-    config_cog_path = "**/configs/cogging.yml"
-    files = glob.glob(config_cog_path, recursive=True)
-    config_cog_path = files[0]
+    config_cog_path = get_jaxforge_root().parent / "configs" / "cogging.yml"
     with open(config_cog_path, "r") as f:
         configs = yaml.safe_load(f)
-
-    db = DBMS(db_path="jax-forge/jax_forge/data_storage/safe_stock_cogging2.db",new=True)
+    db_path = get_jaxforge_root() / "data_storage" / "safe_stock_cogging3.db"
+    db = DBMS(db_path=db_path,new=True)
     goal_mesh = get_project_mesh_dict()["target_rect"].get("path")
-
-    execute_runs(db,configs,specific_sequence="cyl_to_rect",
-                 goal_mesh=goal_mesh,plotting=True)
+    pv.start_xvfb()
+    for i in range(100):
+        execute_runs(db,configs,specific_sequence="cyl_to_rect",
+                    goal_mesh=goal_mesh,plotting=False, add_noise=True)
     
     # series_id = "5f662c69-e86a-445e-b619-4cc89b5a55c0"
     # visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/gifs")

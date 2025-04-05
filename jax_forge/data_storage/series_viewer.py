@@ -1,5 +1,5 @@
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.lib.utilities import extract_meshes
+from jax_forge.lib.utilities import get_jaxforge_root, extract_meshes
 import pyvista as pv
 import numpy as np
 import os
@@ -110,7 +110,7 @@ def create_combined_parallel(meshes, planes, goal_mesh=None, name='animation.gif
     all_bounds = []
     part_meshes = []
     for part in meshes:
-        fname = 'tmp.obj'
+        fname = get_jaxforge_root() / 'tmpviz' / 'tmp.obj'
         part.obj.write(fname)
         mesh = pv.read(fname)
         os.remove(fname)  
@@ -204,12 +204,14 @@ def visualize_series_parallel(series_id, db, goal_mesh=None, max_workers=None, o
 
 
 if __name__ == "__main__":
-    db_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-14-2025/crossq_03-14-2025-database_backup.db"
+
+    db_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_04-01-2025/crossq_04-01-2025-database_backup.db"
     db = DBMS(db_path=db_path)
     
-    series_ids = db.get_lastn_series(n=25, min_strikes=50)
+    series_ids = db.get_lastn_series(n=10, min_strikes=20)
+    print(f"Found qualifying series_ids {series_ids}")
     pv.start_xvfb()
-    out_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-14-2025/gifs"
+    out_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_04-01-2025/gifs"
     # series_ids = series_ids[-15:]
     for series_id in series_ids:
         if series_id not in [os.path.splitext(gif)[0] for gif in os.listdir(out_path)]:

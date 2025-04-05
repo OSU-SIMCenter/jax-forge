@@ -85,14 +85,18 @@ class MeshContainer:
         return mesh
     
     @classmethod 
-    def from_db(cls, vertices: list, triangles: list):
+    def from_db(cls, vertices: list, triangles: list, tmp_filepath = None):
         """A helper method for converting creating MeshContainers directly from the DB JSON buffer data"""
+        # If tmp_filepath is not provided, use a default path
+        if tmp_filepath is None:
+            tmp_filepath = get_jaxforge_root() / "tmp"  # Default path, can be adjusted
+        
         mesh = MeshContainer(
             {"Vertices": vertices, "Triangles": triangles},
             is_surface=True,
-            standalone=True
-        )
-        
+            standalone=True,
+            tmp_filepath=tmp_filepath
+        )        
         return mesh
     
     def __compute_face_normals(self, faces):

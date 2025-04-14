@@ -73,7 +73,7 @@ class MeshContainer:
         return mesh
     
     @classmethod 
-    def from_json(cls, mesh_path):
+    def from_json(cls, mesh_path, standalone=False):
         """A helper method for converting surface json representations to MeshContainers"""
         with open(mesh_path, 'r') as file:
             gmsh.initialize()
@@ -81,6 +81,7 @@ class MeshContainer:
             mesh = cls(json.load(file), 
                     is_surface=True, 
                     is_json=True,
+                    standalone=standalone,
                     tmp_filepath=get_jaxforge_root() / "tmp")
             gmsh.finalize()
         return mesh

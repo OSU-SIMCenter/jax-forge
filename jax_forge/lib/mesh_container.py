@@ -59,7 +59,7 @@ class MeshContainer:
                 self.get_surface(True)
                 
     @classmethod
-    def from_obj(cls, mesh_path):
+    def from_obj(cls, mesh_path, standalone=False):
         """A helper method for converting surface obj representations to MeshContainers"""
         with open(mesh_path, 'r') as file:
             gmsh.initialize()
@@ -67,6 +67,7 @@ class MeshContainer:
             mesh = cls(meshio.read(file, file_format='obj'), 
                     is_surface=True, 
                     is_json=False,
+                    standalone=standalone,
                     tmp_filepath=get_jaxforge_root() / "tmp")
             gmsh.finalize()
         return mesh
@@ -209,7 +210,7 @@ class MeshContainer:
         pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, final_faces)
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
-    def get_volumetric(self, mesh_density=1.5, refinement_factor=2, force_delaunay=False) -> "dict":
+    def get_volumetric(self, mesh_density=1.5, refinement_factor=2.0, force_delaunay=False) -> "dict":
         """
         Generates a volumetric mesh from the surface mesh.
 

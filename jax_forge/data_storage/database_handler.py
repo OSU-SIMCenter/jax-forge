@@ -458,10 +458,10 @@ class DBMS:
         self.ensure_connection()
         # Get all series
         if(id != ""):
-            query = f"SELECT position, rotation, press_id FROM strike WHERE \
+            query = f"SELECT result, position, rotation, press_id FROM strike WHERE \
                 series_id = '{id}' ORDER BY step_number"
         else:
-            query = f"SELECT position, rotation, press_id FROM strike ORDER BY step_number"
+            query = f"SELECT result, position, rotation, press_id FROM strike ORDER BY step_number"
         cur = self.conn.cursor()
         cur.execute(query)
         result = cur.fetchall()
@@ -471,10 +471,10 @@ class DBMS:
             step = {
                 # JSON requires double quotes
                 # db will sometimes save as single quotes causing code to crash
-                # "result": str(strike[0].replace("'", '"')),
-                "translation": list(map(float, json.loads(strike[0]))),
-                "rotation": list(map(float, json.loads(strike[1]))),
-                "press_object": self.get_presses(strike[2]),
+                "result": str(strike[0].replace("'", '"')),
+                "translation": list(map(float, json.loads(strike[1]))),
+                "rotation": list(map(float, json.loads(strike[2]))),
+                "press_object": self.get_presses(strike[3]),
             }
             series.append(step)
 

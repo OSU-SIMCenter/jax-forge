@@ -26,6 +26,8 @@ def init_run(db):
     mesh_dict = get_project_mesh_dict()
     ref_mesh_path = mesh_dict["ref_cyl_stock"].get('json_path')    
     proc_mesh_path = mesh_dict["proc_cyl_stock"].get('json_path')
+
+
     # target_mesh_path = mesh_dict["target_rect"].get('path')
 
     ref_mesh = MeshContainer.from_json(ref_mesh_path)
@@ -119,7 +121,9 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
                             
                         r = eulerxyz_to_quat(r)
                             
-                        _ = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
+                        out_mesh = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
+                        
+                        
                         final_meshes = sim_handler.get_unity_result()
                         print(f"translation {t}, rotation{r}, depth {d}")
                         # db.record_action(list(t), list(r), final_meshes, press_id)
@@ -152,13 +156,13 @@ if __name__ == "__main__":
     config_cog_path = get_jaxforge_root().parent / "configs" / "cogging.yml"
     with open(config_cog_path, "r") as f:
         configs = yaml.safe_load(f)
-    db_path = get_jaxforge_root() / "data_storage" / "safe_stock_cogging3.db"
-    db = DBMS(db_path=db_path,new=True)
+    db_path = get_jaxforge_root() / "data_storage" / "norm_vector_check.db"
+    db = DBMS(db_path=db_path,new=False)
     goal_mesh = get_project_mesh_dict()["target_rect"].get("path")
-    pv.start_xvfb()
-    for i in range(100):
+    # pv.start_xvfb()
+    for i in range(1):
         execute_runs(db,configs,specific_sequence="cyl_to_rect",
-                    goal_mesh=goal_mesh,plotting=False, add_noise=True)
+                    goal_mesh=goal_mesh,plotting=False, add_noise=False)
     
     # series_id = "5f662c69-e86a-445e-b619-4cc89b5a55c0"
     # visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/gifs")

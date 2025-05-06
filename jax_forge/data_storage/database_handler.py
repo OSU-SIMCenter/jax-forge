@@ -480,6 +480,39 @@ class DBMS:
 
         return series
     
+    def pass_strike_meshes(self, id: str) -> "list[dict[str,object]]":
+        """
+        Returns all strikes associated with series
+
+        :param [id]: The id of the series you want to retrieve
+        :return: list of dictionaries where each in list represents a strike
+        """
+        self.ensure_connection()
+        # Get all series
+        if(id != ""):
+            query = f"SELECT position, rotation, press_id, result FROM strike WHERE \
+                series_id = '{id}' ORDER BY step_number"
+        else:
+            query = f"SELECT position, rotation, press_id, result FROM strike ORDER BY step_number"
+        cur = self.conn.cursor()
+        cur.execute(query)
+        result = cur.fetchall()
+        series = []
+        for strike in result:
+
+            step = {
+                # JSON requires double quotes
+                # db will sometimes save as single quotes causing code to crash
+                # "result": str(strike[0].replace("'", '"')),
+                "translation": list(map(float, json.loads(strike[0]))),
+                "rotation": list(map(float, json.loads(strike[1]))),
+                "press_object": self.get_presses(strike[2]),
+
+            }
+            series.append(step)
+
+        return series
+    
     def get_strikes_by_series(self, id: str) -> "list[dict[str,object]]":
         """
         Returns all strikes associated with series
@@ -490,6 +523,7 @@ class DBMS:
         self.ensure_connection()
         # Get all series
         if(id != ""):
+            print(id)
             query = f"SELECT result, position, rotation, press_id FROM strike WHERE \
                 series_id = '{id}' ORDER BY step_number"
         else:
@@ -553,7 +587,7 @@ class DBMS:
         """
         # Get all series ids
         self.ensure_connection()
-        query = "SELECT id FROM part_series"
+        query = "SELECT series_id FROM strike"
         cur = self.conn.cursor()
         cur.execute(query)
         result = cur.fetchall()

@@ -52,7 +52,7 @@ class DBMS:
             else:
                 if os.path.exists(self._db_path):
                     self.current_series = None
-                    self.conn = sqlite3.connect(db_path, check_same_thread=False)
+                    self.conn = sqlite3.connect(db_path, check_same_thread=True)
                 else:
                     raise FileNotFoundError(f"Database file not found: {self._db_path}")
         else:
@@ -458,10 +458,10 @@ class DBMS:
         self.ensure_connection()
         # Get all series
         if(id != ""):
-            query = f"SELECT position, rotation, press_id FROM strike WHERE \
+            query = f"SELECT result, position, rotation, press_id FROM strike WHERE \
                 series_id = '{id}' ORDER BY step_number"
         else:
-            query = f"SELECT position, rotation, press_id FROM strike ORDER BY step_number"
+            query = f"SELECT result, position, rotation, press_id FROM strike ORDER BY step_number"
         cur = self.conn.cursor()
         cur.execute(query)
         result = cur.fetchall()
@@ -471,10 +471,10 @@ class DBMS:
             step = {
                 # JSON requires double quotes
                 # db will sometimes save as single quotes causing code to crash
-                # "result": str(strike[0].replace("'", '"')),
-                "translation": list(map(float, json.loads(strike[0]))),
-                "rotation": list(map(float, json.loads(strike[1]))),
-                "press_object": self.get_presses(strike[2]),
+                "result": str(strike[0].replace("'", '"')),
+                "translation": list(map(float, json.loads(strike[1]))),
+                "rotation": list(map(float, json.loads(strike[2]))),
+                "press_object": self.get_presses(strike[3]),
             }
             series.append(step)
 
@@ -648,8 +648,13 @@ class DBMS:
 
 
 if __name__ == "__main__":
-    db = DBMS(db_path=None,new=False)
-    # print(db.get_target_mesh(mesh_id=0))
+    # path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-30-2025/crossq_03-30-2025-database_backup.db"
+    db_path = get_jaxforge_root() / "data_storage" / "safe_stock_cogging2.db"
+
+    db = DBMS(db_path=db_path,new=False)
+    db.remove_empty()
+    for series in db.get_series_ids():
+        print(series, len(db.get_strikes_by_series(series)))
     # db.create_backup(timestamp=False)
 
     # Note requires series to already be in the database

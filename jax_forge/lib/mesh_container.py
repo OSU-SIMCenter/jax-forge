@@ -59,7 +59,7 @@ class MeshContainer:
                 self.get_surface(True)
                 
     @classmethod
-    def from_obj(cls, mesh_path):
+    def from_obj(cls, mesh_path, standalone=False):
         """A helper method for converting surface obj representations to MeshContainers"""
         with open(mesh_path, 'r') as file:
             gmsh.initialize()
@@ -67,12 +67,13 @@ class MeshContainer:
             mesh = cls(meshio.read(file, file_format='obj'), 
                     is_surface=True, 
                     is_json=False,
+                    standalone=standalone,
                     tmp_filepath=get_jaxforge_root() / "tmp")
             gmsh.finalize()
         return mesh
     
     @classmethod 
-    def from_json(cls, mesh_path):
+    def from_json(cls, mesh_path, standalone=False):
         """A helper method for converting surface json representations to MeshContainers"""
         with open(mesh_path, 'r') as file:
             gmsh.initialize()
@@ -80,19 +81,24 @@ class MeshContainer:
             mesh = cls(json.load(file), 
                     is_surface=True, 
                     is_json=True,
+                    standalone=standalone,
                     tmp_filepath=get_jaxforge_root() / "tmp")
             gmsh.finalize()
         return mesh
     
     @classmethod 
-    def from_db(cls, vertices: list, triangles: list):
+    def from_db(cls, vertices: list, triangles: list, tmp_filepath = None):
         """A helper method for converting creating MeshContainers directly from the DB JSON buffer data"""
+        # If tmp_filepath is not provided, use a default path
+        if tmp_filepath is None:
+            tmp_filepath = get_jaxforge_root() / "tmp"  # Default path, can be adjusted
+        
         mesh = MeshContainer(
             {"Vertices": vertices, "Triangles": triangles},
             is_surface=True,
-            standalone=True
-        )
-        
+            standalone=True,
+            tmp_filepath=tmp_filepath
+        )        
         return mesh
     
     def __compute_face_normals(self, faces):
@@ -205,7 +211,7 @@ class MeshContainer:
         pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, final_faces)
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
-    def get_volumetric(self, mesh_density=1.5, refinement_factor=2, force_delaunay=False) -> "dict":
+    def get_volumetric(self, mesh_density=1.5, refinement_factor=2.0, force_delaunay=False) -> "dict":
         """
         Generates a volumetric mesh from the surface mesh.
 

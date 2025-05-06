@@ -59,3 +59,42 @@ def logit_ssmd_reward(curr_array,goal_array):
 
     return np.mean(skewed_dist)
 
+def jaccard_index_3d(voxels, mesh1, mesh2):
+    """
+    Calculate Jaccard Index (IoU) between two PyVista meshes.
+    
+    Parameters:
+    -----------
+    mesh1, mesh2 : pyvista.PolyData
+        The two meshes to compare
+    voxels : pyvista.PolyData
+        The voxel grid
+    Returns:
+    --------
+    float
+        Jaccard Index (ranges from 0 to 1, higher means more similar)
+    """
+
+    bounds = np.zeros(6)
+    bounds[0::2] = np.minimum(mesh1.bounds[0::2], mesh2.bounds[0::2])
+    bounds[1::2] = np.maximum(mesh1.bounds[1::2], mesh2.bounds[1::2])
+    
+    
+    # Create binary voxel representations
+    voxels1 = voxels.copy()
+    voxels1["inside"] = voxels1.select_enclosed_points(mesh1, tolerance=0.0, check_surface=False)["SelectedPoints"]
+    mask1 = voxels1["inside"].astype(bool)
+    
+    voxels2 = voxels.copy()
+    voxels2["inside"] = voxels2.select_enclosed_points(mesh2, tolerance=0.0, check_surface=False)["SelectedPoints"]
+    mask2 = voxels2["inside"].astype(bool)
+    
+    # Calculate intersection and union volumes
+    intersection = np.logical_and(mask1, mask2).sum()
+    union = np.logical_or(mask1, mask2).sum()
+    
+    # Compute Jaccard index (IoU)
+    if union == 0:
+        return 0.0
+    else:
+        return np.round((intersection / union), 3)

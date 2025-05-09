@@ -27,8 +27,8 @@ class ThermalMechanicalSim:
         self.surface_inds = onp.unique(mesh.extract_faces())
         self.data_dir = data_dir
         self.sol_list = [
-            0 * onp.ones((len(problem.mesh[0].points), problem.vec[0])),
-            0 * onp.ones((len(problem.mesh[1].points), problem.vec[1])),
+            onp.zeros((len(problem.mesh[0].points), problem.vec[0])),
+            onp.zeros((len(problem.mesh[1].points), problem.vec[1])),
         ]
         self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
         self.res_vals = []
@@ -136,30 +136,20 @@ class ThermalMechanicalSim:
         )
 
         start1 = time.time()
-        if custom_plasticity_dirichlet_bc_info:
-            plasticity_dirichlet_bc_info, predicted_displacements = (
-                self.get_plasticity_dirichlet_bc_info_and_predicted_displacements(
-                    custom_plasticity_dirichlet_bc_info
-                )
+
+        if not custom_plasticity_dirichlet_bc_info: custom_plasticity_dirichlet_bc_info = self.custom_plasticity_dirichlet_bc_info
+        plasticity_dirichlet_bc_info, predicted_displacements = (
+            self.get_plasticity_dirichlet_bc_info_and_predicted_displacements(
+                custom_plasticity_dirichlet_bc_info
             )
-        else:
-            plasticity_dirichlet_bc_info, predicted_displacements = (
-                self.get_plasticity_dirichlet_bc_info_and_predicted_displacements(
-                    self.custom_plasticity_dirichlet_bc_info
-                )
+        )
+        if not custom_thermal_dirichlet_bc_info: custom_thermal_dirichlet_bc_info = self.custom_thermal_dirichlet_bc_info
+        thermal_dirichlet_bc_info, predicted_temperature_differences = (
+            self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(
+                self.custom_thermal_dirichlet_bc_info
             )
-        if custom_thermal_dirichlet_bc_info:
-            thermal_dirichlet_bc_info, predicted_temperature_differences = (
-                self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(
-                    custom_thermal_dirichlet_bc_info
-                )
-            )
-        else:
-            thermal_dirichlet_bc_info, predicted_temperature_differences = (
-                self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(
-                    self.custom_thermal_dirichlet_bc_info
-                )
-            )
+        )
+
         dirichlet_bc_info = [plasticity_dirichlet_bc_info, thermal_dirichlet_bc_info]
         initial_guess = [predicted_displacements, predicted_temperature_differences]
         print(f"DirichletBCInfo: {time.time()-start1}")
@@ -179,7 +169,6 @@ class ThermalMechanicalSim:
             self.step += 1
 
         self.res_vals.append(res_val)
-        # self.avg_stresses.append(avg_stress)
 
     def run_simulation_step(self, problem, dirichlet_bc_info, initial_guess, save_path=None):
         problem.set_params([self.sol_list[0], self.sol_list[1], self.dt])
@@ -201,8 +190,7 @@ class ThermalMechanicalSim:
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = solver(problem, solver_options)
-        # problem.update_stress_strain(sol_list[0])
-        # avg_stress = problem.compute_avg_stress()
+        
         if save_path:
             save_sol(problem.fes[0], sol_list[0], save_path)
         return problem, sol_list, res_val, None

@@ -20,10 +20,10 @@ conda activate ENVNAME
 pip install -e . #Installs jax-fem as jax_fem from pyproject.toml
 
 #If using GPU
-pip install -U "jax[cuda12]"
+pip install "jax[cuda12]==0.5.3"
 
 #If no GPU
-pip install jax
+pip install "jax==0.5.3"
 
 ```
 

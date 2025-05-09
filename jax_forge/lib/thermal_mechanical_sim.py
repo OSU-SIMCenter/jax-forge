@@ -171,7 +171,7 @@ class ThermalMechanicalSim:
         self.res_vals.append(res_val)
 
     def run_simulation_step(self, problem, dirichlet_bc_info, initial_guess, save_path=None):
-        problem.set_params([self.sol_list[0], self.sol_list[1], self.dt])
+        problem.set_params(self.sol_list)
         problem.fes[0].update_Dirichlet_boundary_conditions(dirichlet_bc_info[0])
         problem.fes[1].update_Dirichlet_boundary_conditions(dirichlet_bc_info[1])
         solver_options = {
@@ -190,7 +190,8 @@ class ThermalMechanicalSim:
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = solver(problem, solver_options)
-        
+        problem.update_stress_strain(sol_list)
+
         if save_path:
             save_sol(problem.fes[0], sol_list[0], save_path)
         return problem, sol_list, res_val, None

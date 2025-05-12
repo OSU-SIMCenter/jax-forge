@@ -26,17 +26,18 @@ class ThermalMechanicalSim:
         self.presses = presses
         self.surface_inds = onp.unique(mesh.extract_faces())
         self.data_dir = data_dir
-        self.sol_list = [
-            onp.zeros((len(problem.mesh[0].points), problem.vec[0])),
-            onp.zeros((len(problem.mesh[1].points), problem.vec[1])),
-        ]
-        self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
         self.res_vals = []
         # self.avg_stresses = []
         self.dt = 0.1
         self.step = 0
         self.custom_plasticity_dirichlet_bc_info = custom_plasticity_dirichlet_bc_info
         self.custom_thermal_dirichlet_bc_info = custom_thermal_dirichlet_bc_info
+        self.sol_list = [
+            onp.zeros((len(problem.mesh[0].points), problem.vec[0])),
+            self.custom_thermal_dirichlet_bc_info[2][0], #onp.zeros((len(problem.mesh[1].points), problem.vec[1])),
+        ]
+        self.problem.set_params(self.sol_list)
+        self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
 
     def get_plasticity_dirichlet_bc_info_and_predicted_displacements(
         self, custom_plasticity_dirichlet_bc_info=None
@@ -146,7 +147,7 @@ class ThermalMechanicalSim:
         if not custom_thermal_dirichlet_bc_info: custom_thermal_dirichlet_bc_info = self.custom_thermal_dirichlet_bc_info
         thermal_dirichlet_bc_info, predicted_temperature_differences = (
             self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(
-                self.custom_thermal_dirichlet_bc_info
+                custom_thermal_dirichlet_bc_info
             )
         )
 
@@ -192,6 +193,15 @@ class ThermalMechanicalSim:
         sol_list, res_val = solver(problem, solver_options)
         problem.update_stress_strain(sol_list)
 
+        # print("TEMPERATURES")
+        # print(sol_list[1][...,0])
+
         if save_path:
             save_sol(problem.fes[0], sol_list[0], save_path)
+            save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
+            save_sol(problem.fes[1],sol_list[1],save_path_temp)
         return problem, sol_list, res_val, None
+    
+    def update_timestep(self, dt):
+        self.dt = dt
+        self.problem.set_timestep(dt)

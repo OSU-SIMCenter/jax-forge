@@ -316,3 +316,99 @@ class SimulationHandler:
         threading.Thread(target=self.__setup_jax, daemon=True).start()
 
         return self.mesh
+    
+    def execute_simulation_adaptive_step_heating(
+        self,
+        duration: float,
+        quaternion: "list[float]",
+        translation_vector: "list[float]",
+        initial_step_size: float = 0.5,
+        heating_bounds: "list[float]" = None,
+        heating_temperature_diff: float = 0
+    ) -> MeshContainer:
+        # --------------------------SETUP--------------------------
+        self.__setup_logging()
+        self.__wait_for_setup()
+
+        min_step_size: float = 1e-5
+        max_step_size: float = 20.0
+        growth_factor: float = 1.5
+        shrink_factor: float = 0.5
+        timeout: int = 60
+
+        step_size = initial_step_size
+
+        flattened_vertices = []
+        displacements = []
+
+        simulation = ThermalMechanicalSim(
+            self.problem,
+            [],
+            self.mesh,
+            self.data_dir,
+            self.get_custom_plasticity_dirichlet_bc_info(),
+            self.get_custom_thermal_dirichlet_bc_info(heating_bounds, heating_temperature_diff),
+        )
+        simulation.update_timestep(step_size)
+        # --------------------------SIMULATION--------------------------
+        start_time = time.time()
+        i = 0
+        covered_displacement = 0
+        second_chance = False
+        while time.time() - start_time < timeout:
+            print(f"STEP {i+1}")
+            if i == 1: simulation.custom_thermal_dirichlet_bc_info = None
+            # base cases
+            if covered_displacement + step_size > duration:
+                step_size = duration - covered_displacement
+                simulation.update_timestep(step_size)
+            if covered_displacement >= (duration - 0.00001):
+                break
+            # simulation step
+            try:
+                simulation.update()
+            except Exception as e:
+                print(e)
+                step_size *= shrink_factor
+                simulation.update_timestep(step_size)
+                continue
+            # handle simulation results
+            res_val = simulation.res_vals[-1]
+            if res_val > 1:
+                print("SIMULATION BLEW UP")
+                # reduce step size
+                # print(f"RES_VAL: {res_val}")
+                step_size *= shrink_factor
+                if step_size < min_step_size:
+                    if second_chance:
+                        print("Step size too small, stopping simulation.")
+                        return {"Vertices": [-1.0], "Triangles": [-1], "Steps": [-1]}
+                    second_chance = True
+                # print(f"Reducing step size to {step_size}")
+                simulation.update_timestep(step_size)
+                continue
+            covered_displacement += step_size
+            displacements.append(step_size)
+            second_chance = False
+            if res_val < 1 and step_size < max_step_size - 0.0001:
+                step_size *= growth_factor
+                # print(f"Increasing step size to {step_size}")
+                # increase step size
+                simulation.update_timestep(step_size)
+
+            # update mesh
+            self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]
+            self.mesh.get_surface()
+            flattened_vertices.extend(self.mesh.serialize_obj()["Vertices"])
+            i += 1
+
+        result_surface_mesh = self.mesh.serialize_obj()
+        self.unity_result = {
+            "Vertices": flattened_vertices,
+            "Triangles": result_surface_mesh["Triangles"],
+            "Steps": displacements,
+        }
+        # start setting up next problem
+        threading.Thread(target=self.__setup_jax, daemon=True).start()
+
+        return self.mesh

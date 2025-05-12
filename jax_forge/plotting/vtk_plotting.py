@@ -54,22 +54,29 @@ def surface_mesh_plot(geo_path=None,surface_mesh=None):
     # Display the plot
     plotter.show()  
 
-def create_gif(in_path, out_path, name="animation.gif",plot_presses=False):
+def create_gif(in_path, out_path, name="animation.gif", plot_presses=False, use_temperature=False):
     out_path = os.path.join(out_path, name)
     
     # Get both VTK and NPZ files
     vtk_files = [f for f in os.listdir(in_path) if f.endswith('.vtu')]
+    temp_vtk_files = [f for f in os.listdir(in_path+"/temperature") if f.endswith('.vtu')] if os.path.exists(in_path+"/temperature") else []
     npz_files = [f for f in os.listdir(in_path) if f.endswith('.npz')]
     print(npz_files)
     vtk_files.sort()
+    temp_vtk_files.sort()
     npz_files.sort()
     
     plotter = pv.Plotter(off_screen=True)
     
-    def plot_frame(vtk_file, npz_file, plotter):
+    def plot_frame(vtk_file, npz_file, plotter, temp_vtk_file=None):
         # Read and process the main mesh
         mesh = pv.read(os.path.join(in_path, vtk_file))
-        mesh.set_active_scalars('sol')
+        if use_temperature and temp_vtk_file:
+            temp = pv.read(os.path.join(in_path+"/temperature", temp_vtk_file))
+            mesh['temperature'] = temp['sol']
+            mesh.set_active_scalars('temperature')
+        else:
+            mesh.set_active_scalars('sol')
         modified_mesh = mesh.copy()
         modified_mesh.points += mesh['sol']
         plotter.add_mesh(modified_mesh, show_edges=True)
@@ -97,12 +104,14 @@ def create_gif(in_path, out_path, name="animation.gif",plot_presses=False):
     plotter.open_gif(out_path)
     
     # Iterate through files
-    for vtk_file in vtk_files:
+    for i in range(len(vtk_files)):
+        vtk_file = vtk_files[i]
         npz_file = vtk_file.replace('.vtu', '.npz')
+        temp_vtk_file = temp_vtk_files[i] if temp_vtk_files else None
         if npz_file in npz_files:
-            plot_frame(vtk_file, npz_file, plotter)
+            plot_frame(vtk_file, npz_file, plotter, temp_vtk_file)
         else:
-            plot_frame(vtk_file, None, plotter)
+            plot_frame(vtk_file, None, plotter, temp_vtk_file)
     
     plotter.close()
 

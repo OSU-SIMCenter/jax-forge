@@ -13,7 +13,7 @@ class ThermalMechanical(Problem):
 
         # Define parameters
         self.T0 = 293.0  # ambient temperature
-        self.E = 70e3
+        self.E = 120.e3
         self.nu = 0.3
         self.mu = self.E / (2.0 * (1.0 + self.nu))
         self.lmbda = self.E * self.nu / ((1 + self.nu) * (1 - 2 * self.nu))
@@ -215,7 +215,8 @@ class ThermalMechanical(Problem):
             # (num_quads, 1, vec, dim) * (num_quads, num_nodes, 1, dim) ->  (num_nodes, vec)
             val4 = np.sum(u_physics[:, None, :, :] * cell_v_grads_JxW_u, axis=(0, -1))
 
-            weak_form = [val4, val1 + val2 + val3]
+            #weak_form = [val4, val1 + val2 + val3]
+            weak_form = [val4, val1 + val3]
 
             return jax.flatten_util.ravel_pytree(weak_form)[0]
 

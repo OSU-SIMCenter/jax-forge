@@ -205,3 +205,8 @@ class ThermalMechanicalSim:
     def update_timestep(self, dt):
         self.dt = dt
         self.problem.set_timestep(dt)
+
+    def set_temperature_field(self, temperature_field):
+        self.sol_list[1] = temperature_field
+        self.prev_sol_list[1] = onp.copy(temperature_field)
+        self.problem.set_params(self.sol_list)

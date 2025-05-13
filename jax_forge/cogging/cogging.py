@@ -72,6 +72,28 @@ print(f"Performing {total_hits} deformations.")
 for d in depths:
     for t in translation_vectors:
         for r in rotations:
+            # runs heating simulation, right now, heating power is the number of degrees in Kelvin
+            # above room temperature (293 Kelvin), it sets all the nodes within the heating bounds
+            # to this temperature, EXCEPT, it shifts the heating bounds based on the translation vector
+            # default center of the heating bounds is set at 0. Right now it subtracts the x dimension of the
+            # translation vector from each bound.
+            heated_mesh = sim_handler.execute_simulation_adaptive_step_heating(
+                duration=100,
+                translation_vector=t,
+                quaternion=r,
+                initial_step_size=10.0,
+                heating_bounds = [-0.5,0.5],
+                heating_power = 100
+                )
+            heated_final_meshes = sim_handler.get_unity_result()
+            # dictionary of list of temperature fields (and time_steps) for each step,
+            # same format as mesh points but 1 value per node
+            # units are Kelvin (0 is NOT room temperature)
+            # {"Temperatures": LIST_OF_TEMPERATURE_FIELDS,
+            #    "Times": LIST_OF_TIME_STEPS}
+            # If there were no temperature fields it returns {"Temperatures": -1, "Times": -1}
+            temperature_result_heating = sim_handler.get_temperature_result()
+            
             new_mesh = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
             final_meshes = sim_handler.get_unity_result()
             temperatures = {"temp" : list(np.random.random(size=np.array(final_meshes["Vertices"]).shape))}

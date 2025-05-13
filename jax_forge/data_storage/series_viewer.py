@@ -110,7 +110,7 @@ def create_combined_parallel(meshes, planes, goal_mesh=None, name='animation.gif
     all_bounds = []
     part_meshes = []
     for part in meshes:
-        fname = get_jaxforge_root() / 'tmpviz' / 'tmp.obj'
+        fname = get_jaxforge_root() / 'jax_forge' / 'tmpviz' / 'tmp.obj'
         part.obj.write(fname)
         mesh = pv.read(fname)
         os.remove(fname)  

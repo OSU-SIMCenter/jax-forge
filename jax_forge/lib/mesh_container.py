@@ -89,7 +89,7 @@ class MeshContainer:
         """A helper method for converting creating MeshContainers directly from the DB JSON buffer data"""
         # If tmp_filepath is not provided, use a default path
         if tmp_filepath is None:
-            tmp_filepath = get_jaxforge_root() / "tmp"  # Default path, can be adjusted
+            tmp_filepath = get_jaxforge_root() / "jax_forge" / "tmp"  # Default path, can be adjusted
         
         mesh = MeshContainer(
             {"Vertices": vertices, "Triangles": triangles},

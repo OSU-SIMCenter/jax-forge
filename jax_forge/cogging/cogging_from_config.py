@@ -159,7 +159,7 @@ if __name__ == "__main__":
     goal_mesh = get_project_mesh_dict()["target_rect"].get("path")
     # pv.start_xvfb()
     for i in range(1):
-        execute_runs(db,configs,specific_sequence="cyl_to_rect",
+        execute_runs(db,configs,specific_sequence="one_shot_seq",
                     goal_mesh=goal_mesh,plotting=True, add_noise=False)
     
     # series_id = "5f662c69-e86a-445e-b619-4cc89b5a55c0"

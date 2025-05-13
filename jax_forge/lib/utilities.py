@@ -174,7 +174,7 @@ def extract_meshes(
     for points_arr in point_arrays:
         mesh = MeshContainer.from_db(vertices=points_arr, 
                                      triangles=combined_meshes["Triangles"],
-                                     tmp_filepath = get_jaxforge_root() / "tmpviz")
+                                     tmp_filepath = get_jaxforge_root() / "jax_forge" / "tmpviz")
         planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
         
         if to_pyvista:

@@ -10,11 +10,11 @@ from typing import Dict, List, Tuple
 from pathlib import Path
 
 def get_jaxforge_root() -> Path:
-    return Path(__file__).parent.parent
+    return Path(__file__).parent.parent.parent
 
 # ------- Mesh Path Definitions -------- #
 def get_project_mesh_dict() -> Dict:
-    mesh_path = get_jaxforge_root() / "meshes"
+    mesh_path = get_jaxforge_root() / "jax_forge" / "meshes"
     obj_mesh_path = mesh_path / "obj"
     json_mesh_path = mesh_path / "json"
 

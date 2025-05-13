@@ -107,6 +107,15 @@ class DBMS:
                 )
             ''')
             
+            # Create target_meshes table
+            self.conn.execute('''
+                CREATE TABLE IF NOT EXISTS "mesh_library" (
+                    "mesh_id" INTEGER PRIMARY KEY,
+                    "mesh_name" TEXT,
+                    "mesh_definition" TEXT
+                )
+            ''')
+
             # Create press_info table
             self.conn.execute('''
                 CREATE TABLE IF NOT EXISTS "press_info" (
@@ -127,19 +136,22 @@ class DBMS:
                     "result" TEXT,
                     "series_id" TEXT,
                     "press_id" INTEGER,
-                    "temperature" TEXT,
+                    "temperatures" TEXT,
                     "score" FlOAT,
                     "score_type" TEXT,
                     CONSTRAINT "strike_part_series_id_fk" FOREIGN KEY ("series_id") REFERENCES "part_series" ("id")
                 )
             ''')
-            
-            # Create target_meshes table
+
+            # Create heating table
             self.conn.execute('''
-                CREATE TABLE IF NOT EXISTS "mesh_library" (
-                    "mesh_id" INTEGER PRIMARY KEY,
-                    "mesh_name" TEXT,
-                    "mesh_definition" TEXT
+                CREATE TABLE IF NOT EXISTS "heating" (
+                    "step_number" INTEGER,
+                    "position" TEXT,
+                    "power" TEXT,
+                    "duration" TEXT,
+                    "temperatures" TEXT,
+                    "series_id" TEXT
                 )
             ''')
             
@@ -281,12 +293,13 @@ class DBMS:
         press = PressInfo(press[1], press[2], press[3], json.loads(press[4]))
         return press
 
-    def record_action(
+    def record_strike(
         self,
         position: "list[int]",
         rotation: "list[int]",
         result: "dict[str,object]",
         press_id: int,
+        temperatures=None,
         current_series=None,
         current_step=None,
         score: int=0,
@@ -303,17 +316,57 @@ class DBMS:
         :param [current_step]: OPTIONAL,  id will be storted in the DBMS object
         """
         if current_series is None:
-            self.current_step += 1  # Increment step counter
             current_series = self.current_series
             current_step = self.current_step
         
         query = """
             INSERT INTO strike
-            (position, rotation, result, step_number, series_id, press_id, score, score_type)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (position, rotation, result, temperatures,
+            step_number, series_id, press_id, score, score_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
         params = (json.dumps(position), json.dumps(rotation), json.dumps(result),
-                current_step, current_series, press_id, score, score_type)
+                  json.dumps(temperatures), current_step, current_series, 
+                  press_id, score, score_type)
+        cur = self.conn.cursor()
+        cur.execute(query,params)
+        self.conn.commit()
+        self.current_step += 1
+        return True
+    
+    def record_heating(
+        self,
+        position: "list[int]",
+        power: int,
+        duration: int,
+        temperatures: "dict[str,object]",
+        current_series=None,
+        current_step=None
+    ) -> bool:
+        """
+        Records a heating simulation to the database
+
+        :param [position]: array [x,y,z] representing the translation applied
+        :param power: integer representing the power setting of the induction coil
+        :param duration: integer representing the time in seconds in the induction coil
+        :param [temperature_result]: the resulting temperature array
+        :param [press_id]: the id correcsponding to the definition of the press in the database
+        :param [current_series]: OPTIONAL, id will be stored in the DBMS object
+        :param [current_step]: OPTIONAL,  id will be stored in the DBMS object
+        """
+        if current_series is None:
+            # self.current_step += 1  # Do not incrememet step number - wait for the hit
+            current_series = self.current_series
+            current_step = self.current_step
+        
+        query = """
+            INSERT INTO heating
+            (position, power, duration, temperatures, series_id, step_number)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """
+        params = (json.dumps(position), power, duration,
+                   json.dumps(temperatures), current_series, current_step)
+        
         cur = self.conn.cursor()
         cur.execute(query,params)
         self.conn.commit()
@@ -347,7 +400,7 @@ class DBMS:
         
         # Set current series and reset step counter
         self.current_series = series_id
-        self.current_step = 0
+        self.current_step = 1
         
         # Convert start_mesh to JSON string if it's a dict
         start_mesh_json = json.dumps(start_mesh) if isinstance(start_mesh, dict) else start_mesh

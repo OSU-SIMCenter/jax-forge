@@ -35,7 +35,7 @@ class MeshContainer:
     """
 
     def __init__(self, mesh, is_json=True, is_surface=False, standalone=False,tmp_filepath=None):
-        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else get_jaxforge_root() / Path("tmp")
+        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else get_jaxforge_root() / Path("jax_forge/tmp")
         self.tmp_obj = self.tmp_filepath / "tmp.obj"
         self.tmp_stl = self.tmp_filepath / "tmp.stl"
         self.tmp_vtk = self.tmp_filepath / "tmp.vtk"
@@ -67,8 +67,7 @@ class MeshContainer:
             mesh = cls(meshio.read(file, file_format='obj'), 
                     is_surface=True, 
                     is_json=False,
-                    standalone=standalone,
-                    tmp_filepath=get_jaxforge_root() / "tmp")
+                    standalone=standalone)
             gmsh.finalize()
         return mesh
     
@@ -81,8 +80,7 @@ class MeshContainer:
             mesh = cls(json.load(file), 
                     is_surface=True, 
                     is_json=True,
-                    standalone=standalone,
-                    tmp_filepath=get_jaxforge_root() / "tmp")
+                    standalone=standalone)
             gmsh.finalize()
         return mesh
     

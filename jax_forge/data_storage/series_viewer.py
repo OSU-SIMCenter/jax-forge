@@ -205,21 +205,24 @@ def visualize_series_parallel(series_id, db, goal_mesh=None, max_workers=None, o
 
 if __name__ == "__main__":
 
-    db_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_prefactor-04-13-2025/crossq_prefactor-04-13-2025-database_backup.db"
+    from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
+    
+    root = get_jaxforge_root()
+    db_path = root / "data" / "heated_cogging.db"
     db = DBMS(db_path=db_path)
     # db.remove_empty()
     # series_ids = db.get_series_ids()
-    series_ids = db.get_lastn_series(n=5, min_strikes=20)
+    series_ids = db.get_lastn_series(n=5, min_strikes=20) # e.g get the last n series 
     print(f"Found qualifying series_ids {series_ids}")
-    pv.start_xvfb()
-    out_path ="/local/scratch/coding_projects/jax-forgeRL/logs/crossq_prefactor-04-13-2025/gifs"
-    goal_mesh_path = "/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/meshes/obj/target_rect.obj"
+    pv.start_xvfb() # This is for running the series_viewer headless e.g over SSH
+    out_path = root / "data" / "gifs"
+    goal_mesh_path = get_project_mesh_dict()["target_rect"].get('obj_path')
     goal_mesh = pv.read_meshio(filename=goal_mesh_path,file_format='obj')
-    # series_ids = series_ids[-15:]
+    # series_ids = series_ids[-15:] # OR get a specific series
     for series_id in series_ids:
         if series_id not in [os.path.splitext(gif)[0] for gif in os.listdir(out_path)]:
             visualize_series_parallel(db=db, series_id=series_id, 
-                                    max_workers=24,
+                                    max_workers=4,
                                     goal_mesh=goal_mesh,
                                     out_path=out_path)
         else:

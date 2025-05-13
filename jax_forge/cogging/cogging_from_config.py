@@ -109,9 +109,9 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
                 depths = strike["depths"]
                 for d in depths:
                     if add_noise:
-                        d_n_scale = 0.05
+                        d_n_scale = 1.0
                         d_n_width = abs(d) * d_n_scale
-                        depth_noise = np.random.normal(-d_n_width,d_n_width)
+                        depth_noise = np.random.normal(0,d_n_width)
                         d = d + depth_noise
                     for r in rotations:
                         if add_noise:
@@ -137,7 +137,7 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
             x_max = np.round(np.max(mesh_points[:, 0], axis=-1), 1)
             
             # add another hit if 50% of the press would remain on the part
-            if len(translations_queue) == 0 and (x_max + strike_pos) >= press_w * 0.75:  
+            if len(translations_queue) == 0 and (x_max + strike_pos) >= press_w * 0.50:  
                 new_strike_pos = strike_pos + step_size
                 translations_queue.append(new_strike_pos)
                 print(f"Adding strike at x = {new_strike_pos}")
@@ -154,9 +154,10 @@ if __name__ == "__main__":
     config_cog_path = get_jaxforge_root() / "configs" / "cogging.yml"
     with open(config_cog_path, "r") as f:
         configs = yaml.safe_load(f)
-    db_path = get_jaxforge_root() / "data" / "new_cogging.db"
+    db_path = get_jaxforge_root() / "data" / "tianhong_dataset.db"
     db = DBMS(db_path=db_path,new=False)
-    goal_mesh = get_project_mesh_dict()["target_rect"].get("path")
+    goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
+    goal_mesh = MeshContainer.from_obj(goal_mesh_path)
     # pv.start_xvfb()
     for i in range(1):
         execute_runs(db,configs,specific_sequence="one_shot_seq",

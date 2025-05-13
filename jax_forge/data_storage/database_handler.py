@@ -649,11 +649,20 @@ class DBMS:
             series_ids.append(id[0])
         return series_ids
 
-    def remove_empty(self):
+    def remove_empty_series(self):
         """
         Removes all series with no associated strikes
         """
         query = "DELETE FROM part_series WHERE id NOT IN (SELECT DISTINCT series_id FROM strike)"
+        cur = self.conn.cursor()
+        cur.execute(query)
+        self.conn.commit()
+    
+    def remove_empty_strikes(self):
+        """
+        Removes all strikes that have either empty vertices list or empty steps list
+        """
+        query = "DELETE FROM strike WHERE JSON_EXTRACT(result, '$.Vertices') = '[]' OR JSON_EXTRACT(result, '$.Steps') = '[]'"
         cur = self.conn.cursor()
         cur.execute(query)
         self.conn.commit()

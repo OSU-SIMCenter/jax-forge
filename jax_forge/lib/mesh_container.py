@@ -57,7 +57,7 @@ class MeshContainer:
                 self.vtk = mesh
             if not standalone:
                 self.get_surface(True)
-                
+   
     @classmethod
     def from_obj(cls, mesh_path, standalone=False):
         """A helper method for converting surface obj representations to MeshContainers"""
@@ -98,50 +98,6 @@ class MeshContainer:
             tmp_filepath=tmp_filepath
         )        
         return mesh
-    
-    def __compute_face_normals(self, faces):
-        vertices = self.vtk.points
-        v0 = vertices[faces[:, 0]]
-        v1 = vertices[faces[:, 1]]
-        v2 = vertices[faces[:, 2]]
-        return -np.cross(v1 - v0, v2 - v0)
-
-    def __orient_normals(self, faces, do_not_flip):
-        vertices = self.vtk.points
-        normals = self.__compute_face_normals(faces)
-
-        centroid = np.mean(vertices, axis=0)
-        face_centroids = np.mean(vertices[faces], axis=1)
-
-        centroid_to_face = face_centroids - centroid
-
-        dot_products = np.sum(normals * centroid_to_face, axis=1)
-        faces_to_flip = None
-        if do_not_flip:
-            faces_to_flip = dot_products > 0
-        else:
-            faces_to_flip = dot_products < 0
-
-        faces[faces_to_flip] = faces[faces_to_flip][:, [0, 2, 1]]
-
-        return faces
-
-    def __handle_concave_regions(self, faces):
-        vertices = self.vtk.points
-        normals = self.__compute_face_normals(faces)
-        face_centroids = np.mean(vertices[faces], axis=1)
-
-        tree = cKDTree(face_centroids)
-
-        k = 10
-
-        for i, (face, normal, centroid) in enumerate(zip(faces, normals, face_centroids)):
-            _, indices = tree.query(centroid, k=k)
-            avg_normal = np.mean(normals[indices], axis=0)
-            if np.dot(normal, avg_normal) < 0:
-                faces[i] = face[[0, 2, 1]]
-
-        return faces
 
     def __deserialize_obj(self, json_data):
         with open(self.tmp_obj, "w") as file:
@@ -205,9 +161,7 @@ class MeshContainer:
             (Important for converting between Left handed and Right handed coordinate systems)
         """
         surface_faces = self.extract_faces()
-        oriented_faces = self.__orient_normals(surface_faces, do_not_flip)
-        final_faces = self.__handle_concave_regions(oriented_faces)
-        pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, final_faces)
+        pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, surface_faces)
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
     def get_volumetric(self, mesh_density=1.5, refinement_factor=2.0, force_delaunay=False) -> "dict":
@@ -330,19 +284,40 @@ class MeshContainer:
 
     def extract_faces(self) -> "np.ndarray":
         """
-        Extracts triangles that make surface of the volumetric mesh.
+        Extracts triangles with consistent winding order that make up the 
+        surface of the volumetric mesh. Assumes standard tetrahedron winding 
+        resulting in outward-pointing normals.
 
         Returns:
-            np.ndarray: A numpy array containing triangle definitions
+            np.ndarray: A numpy array (N, 3) containing surface triangle 
+                        definitions with consistent winding.
         """
         tets = self.vtk.get_cells_type("tetra")
-        faces = np.vstack(
-            [tets[:, [0, 1, 2]], tets[:, [0, 1, 3]], tets[:, [0, 2, 3]], tets[:, [1, 2, 3]]]
-        )
-        faces = np.sort(faces, axis=1)
-        face_counter = Counter(map(tuple, faces))
+        if not tets.size:
+            return np.empty((0, 3), dtype=tets.dtype)
 
-        outer_faces = np.array([face for face, count in face_counter.items() if count == 1])
+        # Define faces for each tet with outward-pointing normal convention
+        original_faces = np.vstack([
+            tets[:, [1, 2, 3]],  # Opposing v0
+            tets[:, [0, 3, 2]],  # Opposing v1
+            tets[:, [0, 1, 3]],  # Opposing v2
+            tets[:, [0, 2, 1]]   # Opposing v3
+        ])
+
+        # Create canonical representation (sorted) for identification
+        sorted_faces = np.sort(original_faces, axis=1)
+        sorted_faces = [tuple(face) for face in sorted_faces]
+
+        # Count occurrences of canonical faces
+        face_counts = Counter(sorted_faces)
+
+        # Identify unique canonical faces (surface faces)
+        unique_sorted_faces = {face for face, count in face_counts.items() if count == 1}
+
+        # Retrieve the original oriented faces corresponding to the unique ones
+        triangle_mask = np.array([face_tuple in unique_sorted_faces for face_tuple in sorted_faces])
+        outer_faces = original_faces[triangle_mask]
+
         return outer_faces
 
 

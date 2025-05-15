@@ -43,7 +43,8 @@ db.start_series(
 )
     
 # Last, create a simulation handler
-sim_handler = SimulationHandler(press_info=press_info, mesh_data=proc_mesh)
+## SET THERMALMECHANICALCOUPLING TO TRUE
+sim_handler = SimulationHandler(press_info=press_info, mesh_data=proc_mesh, thermalMechanicalCoupling=True)
 
 x_min = np.round(np.min(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
 x_max = np.round(np.max(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
@@ -72,8 +73,39 @@ print(f"Performing {total_hits} deformations.")
 for d in depths:
     for t in translation_vectors:
         for r in rotations:
+            ## IMPORTANT: In order to run the heating simulation you need to set the thermalMechanicalCoupling flag to True in the
+            # initialization of the simulation handler
+
+            # runs heating simulation, right now, heating power is the number of degrees in Kelvin
+            # above room temperature (293 Kelvin), it incrementally increases the temperature of all the nodes
+            # in the heating_bounds to this temperature over the duration of the simulation EXCEPT,
+            # it shifts the heating bounds based on the translation vector, the default center of the heating bounds is set at 0
+            # (this can be seen by the bounds being symmetric about 0, -0.5 to 0.5)
+            # it SUBTRACTS the x dimension of the translation vector from each bound.
+            heated_mesh = sim_handler.execute_simulation_adaptive_step_heating(
+                duration=100,
+                quaternion=r,
+                translation_vector=t,
+                initial_step_size=10,
+                heating_bounds=[-0.5,0.5],
+                heating_power=100
+            )
+            # first unity result
+            heated_final_meshes = sim_handler.get_unity_result()
+            # dictionary of list of temperature fields (and time_steps) for each step,
+            # same format as mesh points but 1 value per node
+            # units are Kelvin (0 is NOT room temperature, 0 is absolute 0)
+            # {"Temperatures": LIST_OF_TEMPERATURE_FIELDS,
+            #    "Times": LIST_OF_TIME_STEPS}
+            # If there were no temperature fields it returns {"Temperatures": -1, "Times": -1}
+            heating_temperature_result = sim_handler.get_temperature_result()
+
             new_mesh = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
             final_meshes = sim_handler.get_unity_result()
+            
+            # SECOND TEMPERATURE RESULT FROM STRIKE
+            strike_temperature_result = sim_handler.get_temperature_result()
+
             temperatures = {"temp" : list(np.random.random(size=np.array(final_meshes["Vertices"]).shape))}
             db.record_heating(position=list(t), power=np.random.randint(0,100), duration=np.random.randint(0,100),
                               temperatures=temperatures)

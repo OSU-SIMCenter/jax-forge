@@ -138,7 +138,8 @@ class SimulationHandler:
             temperature_differences = onp.zeros(checks.shape)[..., onp.newaxis]
             if not self.mesh_temperature_field.size == 0:
                 temperature_differences[vecs, ...] = self.mesh_temperature_field
-            temperature_differences[vecs, checks[0]] = temp_diff
+            filtered_checks = ((temperature_differences[...,0]<temp_diff)*checks)!=0
+            temperature_differences[vecs, filtered_checks[0]] = temp_diff
         else:
             checks = onp.full((1, self.problem.mesh[1].points.shape[0]), False)
             temperature_differences = onp.zeros(checks.shape)[..., onp.newaxis]
@@ -156,8 +157,6 @@ class SimulationHandler:
         quaternion: "list[float]",
         translation_vector: "list[float]",
         initial_step_size: float = 0.03,
-        heating_bounds: "list[float]" = [],
-        heating_power: float = 0
     ) -> MeshContainer:
         # --------------------------SETUP--------------------------
         self.__setup_logging()
@@ -173,7 +172,7 @@ class SimulationHandler:
         timeout: int = 300
 
         step_size = initial_step_size
-        time_scale = 10.0/0.05
+        time_scale = 20.0/0.05
         time_step = time_scale * step_size
 
         flattened_vertices = []
@@ -193,11 +192,10 @@ class SimulationHandler:
                 self.mesh,
                 self.data_dir,
                 self.get_custom_plasticity_dirichlet_bc_info(),
-                self.get_custom_thermal_dirichlet_bc_info(
-                    [x-translation_vector[0] for x in heating_bounds],
-                    heating_power),
+                self.get_custom_thermal_dirichlet_bc_info(),
             )
             simulation.update_timestep(time_step)
+            simulation.custom_thermal_dirichlet_bc_info = None
         elif isinstance(self.problem, Plasticity):
             simulation = PlasticitySim(
                 self.problem,
@@ -212,7 +210,6 @@ class SimulationHandler:
         second_chance = False
         while time.time() - start_time < timeout:
             print(f"STEP {i+1}")
-            if i == 1 and isinstance(self.problem, ThermalMechanical): simulation.custom_thermal_dirichlet_bc_info = None
             # base cases
             if covered_displacement + step_size > force:
                 step_size = force - covered_displacement
@@ -273,7 +270,8 @@ class SimulationHandler:
             flattened_vertices.extend(self.mesh.serialize_obj()["Vertices"])
 
             # update temperature field
-            self.mesh_temperature_field = simulation.sol_list[1]
+            if isinstance(self.problem, ThermalMechanical):
+                self.mesh_temperature_field = simulation.sol_list[1]
 
             i += 1
 
@@ -310,7 +308,7 @@ class SimulationHandler:
         self.temperature_result = None
 
         min_step_size: float = 1e-5
-        max_step_size: float = 10.0
+        max_step_size: float = 20.0
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
         timeout: int = 60
@@ -328,11 +326,10 @@ class SimulationHandler:
             self.mesh,
             self.data_dir,
             self.get_custom_plasticity_dirichlet_bc_info(),
-            self.get_custom_thermal_dirichlet_bc_info(
-                    [x-translation_vector[0] for x in heating_bounds],
-                    heating_power),
+            self.get_custom_thermal_dirichlet_bc_info(),
         )
         simulation.update_timestep(step_size)
+        translated_bounds = [x-translation_vector[0] for x in heating_bounds]
         # --------------------------SIMULATION--------------------------
         start_time = time.time()
         i = 0
@@ -340,7 +337,6 @@ class SimulationHandler:
         second_chance = False
         while time.time() - start_time < timeout:
             print(f"STEP {i+1}")
-            if i == 1: simulation.custom_thermal_dirichlet_bc_info = None
             # base cases
             if covered_displacement + step_size > duration:
                 step_size = duration - covered_displacement
@@ -349,6 +345,8 @@ class SimulationHandler:
                 break
             # simulation step
             # print(step_size)
+            heating_temp = heating_power * (covered_displacement+step_size)/duration
+            simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info(translated_bounds,heating_temp)
             try:
                 simulation.update()
             except Exception as e:

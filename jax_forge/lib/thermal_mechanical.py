@@ -239,8 +239,6 @@ class ThermalMechanical(Problem):
         self.sigmas_old = vmap_stress_rm_temp(u_grads, self.sigmas_old, self.epsilons_old, self.internal_vars[1])
         self.epsilons_old = vmap_strain(u_grads)
 
-        self.set_params(sol_list)
-
         # self.von_mises_strains = vmap_von_mises_strain(self.epsilons_old)
         # self.plastic_strains = vmap_plastic_strain(self.von_mises_strains, T_array)
         # self.von_mises_stresses = vmap_von_mises_stress(self.sigmas_old)

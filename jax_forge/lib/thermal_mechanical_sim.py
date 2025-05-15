@@ -39,16 +39,19 @@ class ThermalMechanicalSim:
         self.problem.set_params(self.sol_list)
         self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
 
+        self.press_points = [onp.array([]), onp.array([])]
+
     def get_plasticity_dirichlet_bc_info_and_predicted_displacements(
         self, custom_plasticity_dirichlet_bc_info=None
     ):
         predicted_displacements = onp.copy(self.sol_list[0])
         combined_displacements = onp.repeat(predicted_displacements[onp.newaxis, ...], 3, axis=0)
         combined_checks = onp.zeros(combined_displacements[..., 0].shape, dtype=bool)
-        for press in self.presses:
+        for i,press in enumerate(self.presses):
             checks, displacements = press.get_checks_and_displacements(
                 self.problem, [self.sol_list[0]], [self.prev_sol_list[0]]
             )
+            self.press_points[i] = checks.nonzero()[0]
             combined_displacements[press.vecs] += displacements
             combined_checks[press.vecs] = onp.array(
                 [
@@ -191,7 +194,8 @@ class ThermalMechanicalSim:
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = solver(problem, solver_options)
-        problem.update_stress_strain(sol_list)
+        # problem.update_stress_strain(sol_list)
+        problem.set_params(sol_list)
 
         # print("TEMPERATURES")
         # print(sol_list[1][...,0])
@@ -210,3 +214,17 @@ class ThermalMechanicalSim:
         self.sol_list[1] = temperature_field
         self.prev_sol_list[1] = onp.copy(temperature_field)
         self.problem.set_params(self.sol_list)
+
+    def compute_press_traction_vectors(self):
+        traction_norm_vecs = []
+        for i,press in enumerate(self.presses):
+            cell_checks = onp.isin(self.problem.mesh.cells,self.press_points[i]).any(axis=1)
+            average_stress_tensor = self.problem.sigmas_old[cell_checks,...].mean(axis=(0,1))
+            
+            norm = onp.linalg.norm(press.displacement)
+            norm_vec = onp.array(press.displacement)/norm if not norm == 0 else onp.array([0,0,0])
+
+            traction_vector = average_stress_tensor @ norm_vec
+            
+            traction_norm_vecs.append((traction_vector,norm_vec))
+        return traction_norm_vecs

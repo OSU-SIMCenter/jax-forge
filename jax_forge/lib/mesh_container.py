@@ -1,15 +1,17 @@
 import meshio
 import gmsh
-import os
+import json
 import math
 import numpy as np
 from collections import Counter
 from scipy.spatial import cKDTree
+from pathlib import Path
+from jax_forge.lib.utilities import get_jaxforge_root
 
 
 class MeshContainer:
     """
-    This class hold the references to a surface and volumetric mesh. These two meshes represent the
+    This class holds the references to a surface and volumetric mesh. These two meshes represent the
     same geometry and will always be in sync. When creating an instance, you can supply a json of
     either the surface or volumetric mesh. Conversely, you can also supply meshio representation of
     either. Default for meshio representation is for a volumetric mesh.
@@ -32,7 +34,15 @@ class MeshContainer:
     }
     """
 
-    def __init__(self, mesh, is_json=True, is_surface=False, standalone=False):
+    def __init__(self, mesh, is_json=True, is_surface=False, standalone=False,tmp_filepath=None):
+        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else get_jaxforge_root() / Path("jax_forge/tmp")
+        self.tmp_obj = self.tmp_filepath / "tmp.obj"
+        self.tmp_stl = self.tmp_filepath / "tmp.stl"
+        self.tmp_vtk = self.tmp_filepath / "tmp.vtk"
+        self.test_obj = self.tmp_filepath / "test.obj"
+        self.test_stl = self.tmp_filepath / "test.stl"
+        self.test_vtk = self.tmp_filepath / "test.vtk"
+
         if is_surface:
             if is_json:
                 self.__deserialize_obj(mesh)
@@ -47,9 +57,51 @@ class MeshContainer:
                 self.vtk = mesh
             if not standalone:
                 self.get_surface(True)
+   
+    @classmethod
+    def from_obj(cls, mesh_path, standalone=False):
+        """A helper method for converting surface obj representations to MeshContainers"""
+        with open(mesh_path, 'r') as file:
+            gmsh.initialize()
+            gmsh.option.setNumber("General.Verbosity", 0)
+            mesh = cls(meshio.read(file, file_format='obj'), 
+                    is_surface=True, 
+                    is_json=False,
+                    standalone=standalone)
+            gmsh.finalize()
+        return mesh
+    
+    @classmethod 
+    def from_json(cls, mesh_path, standalone=False):
+        """A helper method for converting surface json representations to MeshContainers"""
+        with open(mesh_path, 'r') as file:
+            gmsh.initialize()
+            gmsh.option.setNumber("General.Verbosity", 0)
+            mesh = cls(json.load(file), 
+                    is_surface=True, 
+                    is_json=True,
+                    standalone=standalone)
+            gmsh.finalize()
+        return mesh
+    
+    @classmethod 
+    def from_db(cls, vertices: list, triangles: list, tmp_filepath = None):
+        """A helper method for converting creating MeshContainers directly from the DB JSON buffer data"""
+        # If tmp_filepath is not provided, use a default path
+        if tmp_filepath is None:
+            tmp_filepath = get_jaxforge_root() / "jax_forge" / "tmp"  # Default path, can be adjusted
+        
+        mesh = MeshContainer(
+            {"Vertices": vertices, "Triangles": triangles},
+            is_surface=True,
+            standalone=True,
+            tmp_filepath=tmp_filepath
+        )        
+        return mesh
 
     def __deserialize_obj(self, json_data):
-        with open("tmp.obj", "w") as file:
+        with open(self.tmp_obj, "w") as file:
+
             file.write(
                 "\n".join(
                     [
@@ -74,8 +126,7 @@ class MeshContainer:
                 )
             )
 
-        self.obj = meshio.read("tmp.obj")
-        os.remove("tmp.obj")
+        self.obj = meshio.read(self.tmp_obj)
 
     def __deserialize_vtk(self, json):
         self.vtk = meshio.Mesh(json["points"], {"tetra": json["cells"]})
@@ -99,6 +150,8 @@ class MeshContainer:
 
         return pruned_points, pruned_faces
 
+
+
     def get_surface(self, do_not_flip=False):
         """
         Removes internal points from a volumetric mesh and returns the surface mesh.
@@ -111,7 +164,8 @@ class MeshContainer:
         pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, surface_faces)
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
-    def get_volumetric(self, mesh_density=1.5, refinement_factor=2, force_delaunay=False) -> "dict":
+    def get_volumetric(self, mesh_density=1.5, refinement_factor=2.0, force_delaunay=False) -> "dict":
+
         """
         Generates a volumetric mesh from the surface mesh.
 
@@ -123,8 +177,8 @@ class MeshContainer:
         Returns:
             dict: A dictionary containing mesh quality metrics
         """
-        stl_path = "tmp.stl"
-        vtk_path = "tmp.vtk"
+        stl_path = str(self.tmp_stl)
+        vtk_path = str(self.tmp_vtk)
         self.obj.write(stl_path)
         gmsh.open(stl_path)
 
@@ -224,8 +278,7 @@ class MeshContainer:
         print(f"Maximum aspect ratio: {stats['max_aspect_ratio']:.3f}")
         print(f"Volume ratio (max/min): {stats['volume_ratio']:.3f}")
 
-        os.remove(vtk_path)
-        os.remove(stl_path)
+
 
         return stats
 
@@ -267,17 +320,18 @@ class MeshContainer:
 
         return outer_faces
 
-    def write_vtk(self, fname: "str" = "test.vtk"):
+
+    def write_vtk(self):
         """
         Writes the volumetric mesh to a vtk file.
         """
-        meshio.write(fname, self.vtk)
+        meshio.write(self.test_vtk, self.vtk)
 
-    def write_obj(self, fname: "str" = "test.obj"):
+    def write_obj(self):
         """
         Writes the surface mesh to an obj file.
         """
-        self.obj.write(fname)
+        self.obj.write(self.test_obj)
 
     def serialize_vtk(self) -> "dict":
         """
@@ -291,26 +345,32 @@ class MeshContainer:
         mesh_data = {"points": points.tolist(), "cells": cells.tolist()}
         return mesh_data
 
-    def serialize_obj(self, fname: "str" = "tmp.obj"):
+
+    def serialize_obj(self):
         """
         Creates a dictionary representation of the surface mesh.
 
         Returns:
             mesh_data: A dictionary representation of the surface mesh
         """
-        self.obj.write(fname)
+
+        self.obj.write(self.tmp_obj)
         vertices = []
         triangles = []
-        with open(fname, "r") as file:
+        with open(self.tmp_obj, "r") as file:
+
             for line in file:
                 if line[0] == "v":
                     vertices.extend([float(i) for i in line.split()[1:]])
                 elif line[0] == "f":
                     triangles.extend([int(i) - 1 for i in line.split()[1:]])
-        os.remove(fname)
+
+
 
         mesh_data = {
             "Vertices": vertices,
             "Triangles": triangles,
         }
+
         return mesh_data
+

@@ -26,7 +26,7 @@
 #     # ... more positions for rectangle section ...
 one_shot_seq:
   metadata:
-    input_geometry_path: "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/large.json"
+    input_geometry_path: "/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/roundstock.obj"
     target_geometry_path: None
     description: 'single shot for testing'
     press_id: 2
@@ -34,12 +34,12 @@ one_shot_seq:
   position_configs:  # Start of rectangle section
     - relative_position: 0.0   
       rotations: [[0, 0, 0]]
-      depths: [0.25]
+      depths: [0.05]
 
 
 cyl_to_rect:
   metadata:
-    input_geometry_path: "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/large.json"
+    input_geometry_path: "/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/roundstock.obj"
     target_geometry_path: None
     description: 'cylinder_to_rectangle'
     press_id: 2
@@ -71,7 +71,7 @@ cyl_to_oct:
   position_configs:
     - relative_position: 0.0  # Start of rectangle section
       rotations: [[0, 0, 0], [90, 0, 0], [45, 0, 0], [135, 0, 0]]
-      depths: [0.05,0.05]
+      depths: [0.05,0.025]
 
 cyl_to_dodec:
   metadata:
@@ -83,5 +83,6 @@ cyl_to_dodec:
   position_configs:
     - relative_position: 0.0  # Start of rectangle section
       rotations: [[0, 0, 0], [30, 0, 0], [60, 0, 0], [90, 0, 0],[120,0,0],[150,0,0]]
-      depths: [0.05,0.05]
+      depths: [0.05,0.025]
+
 

@@ -188,10 +188,11 @@ class SimulationHandler:
         self.__setup_logging()
         self.__wait_for_setup()
 
-        min_step_size: float = 1e-5
+
+        min_step_size: float = 1e-2
         max_step_size: float = 0.1
         growth_factor: float = 1.5
-        max_step_size: float = 0.05
+
         shrink_factor: float = 0.5
         timeout: int = 300
 
@@ -228,6 +229,10 @@ class SimulationHandler:
         second_chance = False
         while time.time() - start_time < timeout:
             print(f"STEP {i+1}")
+
+            print(step_size)
+
+
             # base cases
             if covered_displacement + step_size > force:
                 step_size = force - covered_displacement
@@ -241,6 +246,14 @@ class SimulationHandler:
             except Exception as e:
                 print(e)
                 step_size *= shrink_factor
+
+                if step_size < min_step_size:
+                    if second_chance:
+                        print("Step size too small, stopping simulation.")
+                        return {"Vertices": [-1.0], "Triangles": [-1], "Steps": [-1]}
+                    second_chance = True
+                    step_size = min_step_size
+
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)
                 continue

@@ -1,7 +1,7 @@
-from scipy.spatial.transform import Rotation
-from jax_forge.lib.press_info import PressInfo
+
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
+from jax_forge.lib.utilities import get_tool_mesh
 import csv
 import os
 from pathlib import Path
@@ -59,6 +59,7 @@ def get_tool_mesh(mesh, translation, rotation, press_info: PressInfo, num_presse
     for plane in planes:
         plane.points = untransform_points(plane.points, rotation, translation)
     return planes
+
 
 
 def extract_meshes(
@@ -171,9 +172,10 @@ def write_combined_points_to_csv(mesh_data, step_num, strike_num, output_dir):
                 global_node_idx += 1
 
 
-def series_to_csv_writer(db, series_ids):
+def series_to_csv_writer(db, series_ids,out_path=None):
 
-    strikes_with_ids = [(id, db.get_series(id)) for id in series_ids]
+    strikes_with_ids = [(id, db.get_strikes_by_series(id)) for id in series_ids]
+
     valid_series_ids = [id for id, strike in strikes_with_ids if len(strike) != 0]
     dropped_ids = [id for id, strike in strikes_with_ids if len(strike) == 0]
     if dropped_ids:
@@ -181,10 +183,17 @@ def series_to_csv_writer(db, series_ids):
             f"Dropped the following Series IDs because they had no corresponding strikes: {dropped_ids}"
         )
 
+    if out_path:
+        output_dir = out_path
+    else:
+        output_dir = "data/csv"
+    
     for id in valid_series_ids:
-        strikes = db.get_series(id)
-        output_dir = Path("data/csv", f"series_{id}")
-        output_triangles = output_dir / f"series_triangles.csv"
+        strikes = db.get_strikes_by_series(id)
+        series_dir = Path(output_dir,f"series_{id}")
+        series_dir.mkdir(parents=True, exist_ok=True)
+        output_triangles = series_dir / f"series_triangles.csv"
+
         for strike_idx, strike in enumerate(strikes):
             strike_results = json.loads(strike["result"])
             num_hits = len(strike_results["Steps"])
@@ -237,7 +246,9 @@ def series_to_csv_writer(db, series_ids):
                     (part_points, part_disps, part_dists, "2"),
                 ]
 
-                write_combined_points_to_csv(point_data, step_num, strike_idx, output_dir)
+
+                write_combined_points_to_csv(point_data, step_num, strike_idx, series_dir)
+
 
             # Pad triangle lists for writing to 1 csv file for simplicity
             max_length = max(len(part_triangles), len(tool1_triangles), len(tool2_triangles))
@@ -262,10 +273,6 @@ if __name__ == "__main__":
     db = DBMS()
     # get all series ids
     series_ids = db.get_series_ids()
-
     series_ids = series_ids[0:2]
+    series_to_csv_writer(db, series_ids=series_ids,out_path=None)
 
-    series_to_csv_writer(db, series_ids=series_ids)
-    # export_to_dict(db,series_ids=series_ids)
-    # data = series_to_dict(db,series_ids=series_ids)
-    # print(data["series"])

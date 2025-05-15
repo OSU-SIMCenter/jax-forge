@@ -56,11 +56,11 @@ class SimulationHandler:
                 vec=[3, 1],
                 dim=3,
                 ele_type=["TET4", "TET4"],
-                gauss_order=None,
+                gauss_order=[1,1],
                 dirichlet_bc_info=None,
             )
         else:
-            self.problem = Plasticity(self.jax_mesh, vec=3, dim=3)
+            self.problem = Plasticity(self.jax_mesh, vec=3, dim=3, gauss_order=1)
 
     def __wait_for_setup(self):
         if self.mesh is None:

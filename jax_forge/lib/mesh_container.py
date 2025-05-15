@@ -145,6 +145,7 @@ class MeshContainer:
 
     def __deserialize_obj(self, json_data):
         with open(self.tmp_obj, "w") as file:
+
             file.write(
                 "\n".join(
                     [
@@ -171,7 +172,6 @@ class MeshContainer:
 
         self.obj = meshio.read(self.tmp_obj)
 
-
     def __deserialize_vtk(self, json):
         self.vtk = meshio.Mesh(json["points"], {"tetra": json["cells"]})
 
@@ -195,6 +195,7 @@ class MeshContainer:
         return pruned_points, pruned_faces
 
 
+
     def get_surface(self, do_not_flip=False):
         """
         Removes internal points from a volumetric mesh and returns the surface mesh.
@@ -210,6 +211,7 @@ class MeshContainer:
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
     def get_volumetric(self, mesh_density=1.5, refinement_factor=2.0, force_delaunay=False) -> "dict":
+
         """
         Generates a volumetric mesh from the surface mesh.
 
@@ -322,6 +324,8 @@ class MeshContainer:
         print(f"Maximum aspect ratio: {stats['max_aspect_ratio']:.3f}")
         print(f"Volume ratio (max/min): {stats['volume_ratio']:.3f}")
 
+
+
         return stats
 
     def extract_faces(self) -> "np.ndarray":
@@ -340,6 +344,7 @@ class MeshContainer:
 
         outer_faces = np.array([face for face, count in face_counter.items() if count == 1])
         return outer_faces
+
 
     def write_vtk(self):
         """
@@ -365,6 +370,7 @@ class MeshContainer:
         mesh_data = {"points": points.tolist(), "cells": cells.tolist()}
         return mesh_data
 
+
     def serialize_obj(self):
         """
         Creates a dictionary representation of the surface mesh.
@@ -372,18 +378,24 @@ class MeshContainer:
         Returns:
             mesh_data: A dictionary representation of the surface mesh
         """
+
         self.obj.write(self.tmp_obj)
         vertices = []
         triangles = []
         with open(self.tmp_obj, "r") as file:
+
             for line in file:
                 if line[0] == "v":
                     vertices.extend([float(i) for i in line.split()[1:]])
                 elif line[0] == "f":
                     triangles.extend([int(i) - 1 for i in line.split()[1:]])
 
+
+
         mesh_data = {
             "Vertices": vertices,
             "Triangles": triangles,
         }
+
         return mesh_data
+

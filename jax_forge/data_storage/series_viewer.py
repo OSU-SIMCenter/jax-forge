@@ -1,4 +1,5 @@
 from jax_forge.data_storage.database_handler import DBMS
+
 from jax_forge.lib.utilities import get_jaxforge_root, extract_meshes
 import pyvista as pv
 import numpy as np
@@ -106,6 +107,7 @@ def create_combined_parallel(meshes, planes, goal_mesh=None, name='animation.gif
     #TODO - fix this so we don't need to write to a tmp.obj file - extract_meshes
     # already returns pv.meshes for planes so it can return pv.meshes for part_meshes
     # Calculate global bounds from all meshesas meshcontainers
+
     print("Calculating global bounds...")
     all_bounds = []
     part_meshes = []
@@ -122,6 +124,7 @@ def create_combined_parallel(meshes, planes, goal_mesh=None, name='animation.gif
     min_bounds = np.min(global_bounds[:, ::2], axis=0)  # Get min x,y,z
     max_bounds = np.max(global_bounds[:, 1::2], axis=0)  # Get max x,y,z
     global_center = (min_bounds + max_bounds) / 2
+
     
     # Calculate camera distance based on global bounds
     diagonal = np.linalg.norm(max_bounds - min_bounds)
@@ -228,5 +231,3 @@ if __name__ == "__main__":
         else:
             print(f"skipped series{series_id} because it was already in out_path")
             
-        
-    

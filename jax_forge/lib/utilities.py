@@ -83,18 +83,20 @@ def convert_meshio_to_jaxfem(meshio_mesh, ele_type="TET4"):
     cell_type = get_meshio_cell_type(ele_type)
     return Mesh(meshio_mesh.points, meshio_mesh.cells_dict[cell_type])
 
+
 def quat_to_eulerxyz(quaternion):
     return Rotation.from_quat(quaternion).as_euler('xyz',degrees=True)
 
 def eulerxyz_to_quat(xyz_degtuple):
     return Rotation.from_euler('xyz',xyz_degtuple,degrees=True).as_quat()
 
+
 def transform_points(points, quaternion, translation_vector):
     return Rotation.from_quat(quaternion).apply(points) + translation_vector
 
 def untransform_points(points, quaternion, translation_vector):
     return Rotation.from_quat(quaternion).inv().apply(onp.array(points) - translation_vector)
-
+  
 def check_inside_rect(points, rect_center, rect_size):
     return onp.array(
         [
@@ -187,8 +189,6 @@ def extract_meshes(
             
     
     return tool_meshes, part_meshes
-
-
 
 # -----------------Boundary Conditions-----------------#
 

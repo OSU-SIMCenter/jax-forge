@@ -3,6 +3,7 @@ from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
 from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
 
+
 from scipy.spatial.transform import Rotation
 import numpy as np
 import json
@@ -12,7 +13,9 @@ import glob
 import yaml
 
 
+
 yaml_path = "jax-forge/configs/cogging.yml"
+
 with open(yaml_path, "r") as f:
     configs = yaml.safe_load(f)
 
@@ -65,6 +68,7 @@ print(f"Performing {total_hits} deformations.")
 #Will use dummy data for now.
 
 #Perform the cogging operation
+
 for d in depths:
     for t in translation_vectors:
         for r in rotations:

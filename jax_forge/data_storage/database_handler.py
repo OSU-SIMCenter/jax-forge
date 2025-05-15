@@ -244,7 +244,6 @@ class DBMS:
             if backup_conn:
                 backup_conn.close()
 
-
     def get_mesh(self) -> "dict[str,object]":
         """
         Returns the most recent mesh definition from the database
@@ -282,7 +281,7 @@ class DBMS:
         return mesh[0]
 
     def get_presses(self, press_id: int) -> "PressInfo":
-        
+
         self.ensure_connection()
         # Get hammer data from the database
         query = f"SELECT * FROM press_info WHERE id = {press_id}"
@@ -292,6 +291,7 @@ class DBMS:
 
         press = PressInfo(press[1], press[2], press[3], json.loads(press[4]))
         return press
+
 
     def record_strike(
         self,
@@ -304,6 +304,7 @@ class DBMS:
         current_step=None,
         score: int=0,
         score_type: str=""
+
     ) -> bool:
         """
         Records a simulation hit to the database
@@ -475,6 +476,7 @@ class DBMS:
         cur = self.conn.cursor()
         cur.execute(query)
         self.current_step = cur.fetchone()[0]
+
     
     def get_series_info(self, id: str):
         """
@@ -508,6 +510,7 @@ class DBMS:
         :param [id]: The id of the series you want to retrieve
         :return: list of dictionaries where each in list represents a strike
         """
+        
         self.ensure_connection()
         # Get all series
         if(id != ""):
@@ -532,6 +535,7 @@ class DBMS:
             series.append(step)
 
         return series
+
     
     def pass_strike_meshes(self, id: str) -> "list[dict[str,object]]":
         """
@@ -632,7 +636,7 @@ class DBMS:
         
         # Note: If fewer than n series meet the criteria, only those available are returned
         return series_ids
-
+      
     def get_series_ids(self):
         """
         Returns a list of all series ids available in the database
@@ -641,6 +645,7 @@ class DBMS:
         # Get all series ids
         self.ensure_connection()
         query = "SELECT series_id FROM strike"
+
         cur = self.conn.cursor()
         cur.execute(query)
         result = cur.fetchall()
@@ -649,7 +654,9 @@ class DBMS:
             series_ids.append(id[0])
         return series_ids
 
+
     def remove_empty_series(self):
+
         """
         Removes all series with no associated strikes
         """
@@ -657,6 +664,7 @@ class DBMS:
         cur = self.conn.cursor()
         cur.execute(query)
         self.conn.commit()
+
     
     def remove_empty_strikes(self):
         """
@@ -666,6 +674,7 @@ class DBMS:
         cur = self.conn.cursor()
         cur.execute(query)
         self.conn.commit()
+
 
     def remove_series(self, series_id):
         query = "DELETE FROM part_series WHERE id = ?"
@@ -725,5 +734,3 @@ if __name__ == "__main__":
     # print(series_ids)
     # strikes = db.get_strikes_by_series(id="444896cc-cb15-4f52-b806-afab77dfd7c6")
     # print(strikes)
-
-

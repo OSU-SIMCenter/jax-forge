@@ -1,11 +1,13 @@
 from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
+
 from jax_forge.data_storage.series_viewer import visualize_series_parallel
 from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
 from jax_forge.lib.utilities import eulerxyz_to_quat
 import pyvista as pv
 import numpy as np
+
 import uuid
 import glob
 import yaml
@@ -55,6 +57,29 @@ def init_run(db):
 
 
 def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=False, add_noise=False):
+    print(f"Building press with (w x h) {press_info.width, press_info.height}")
+
+    # Next, create a mesh object. #TODO define mesh specs allowed (.stl, .vtk, .json etc.)
+    file_pattern = "**/cylindrical/large.json"
+    files = glob.glob(file_pattern, recursive=True)
+    mesh_path = files[0]
+    with open(mesh_path, "r") as file:
+        gmsh.initialize()
+        gmsh.option.setNumber("General.Verbosity", 0)
+        mesh = MeshContainer(json.load(file), is_surface=True, is_json=True)
+        gmsh.finalize()
+        # Once the part is loaded start a series in the db
+        print("Starting series:", series_id)
+        db.start_series(series_id, file.read(), 0)
+
+    # Last, create a simulation handler
+    sim_handler = SimulationHandler(press_info=press_info, mesh_data=mesh)
+    # length_hits = int(length // press_info.width)
+    # print(f"Starting length of the cylinder is: {length}")
+    return (series_id, sim_handler, press_id)
+
+
+def execute_runs(db, configs, specific_sequence=None):
 
     # Run multiple sequences - different geometries
     keys_to_process = [specific_sequence] if specific_sequence else list(configs.keys())
@@ -70,7 +95,8 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
         x_min = np.round(np.min(mesh_points[:, 0], axis=-1), 1)
         x_max = np.round(np.max(mesh_points[:, 0], axis=-1), 1)
         start_length = abs(x_max - x_min)
-    
+
+
         sequence = configs[key]["position_configs"]
 
         # Calculate initial total deformations
@@ -85,6 +111,7 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
         steps_completed = 0
         total_rotation_depth_steps = length_hits * sum(
             len(strike["depths"]) * len(strike["rotations"]) for strike in sequence
+
         )
         # Create progress bar for rotation-depth combinations
         pbar = tqdm(total=total_rotation_depth_steps, desc="Deformation Progress")
@@ -135,7 +162,7 @@ def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=F
             mesh_points = sim_handler.mesh.vtk.points
             x_min = np.round(np.min(mesh_points[:, 0], axis=-1), 1)
             x_max = np.round(np.max(mesh_points[:, 0], axis=-1), 1)
-            
+
             # add another hit if 50% of the press would remain on the part
             if len(translations_queue) == 0 and (x_max + strike_pos) >= press_w * 0.50:  
                 new_strike_pos = strike_pos + step_size

@@ -253,7 +253,7 @@ class SimulationHandler:
             displacements.append(step_size)
             time_steps.append(time_step)
             if isinstance(self.problem, ThermalMechanical):
-                temperature_fields.append(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
+                temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
             second_chance = False
             if res_val < 1 and step_size < max_step_size - 0.0001:
                 step_size *= growth_factor
@@ -371,7 +371,7 @@ class SimulationHandler:
                 continue
             covered_displacement += step_size
             displacements.append(0)
-            temperature_fields.append(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
+            temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
             time_steps.append(step_size)
             second_chance = False
             if res_val < 1 and step_size < max_step_size - 0.0001:

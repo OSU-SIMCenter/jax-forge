@@ -316,10 +316,11 @@ class DBMS:
         :param [current_series]: OPTIONAL, id will be storted in the DBMS object
         :param [current_step]: OPTIONAL,  id will be storted in the DBMS object
         """
+        print("Logging hit")
         if current_series is None:
             current_series = self.current_series
             current_step = self.current_step
-        
+        print(json.dumps(temperatures))
         query = """
             INSERT INTO strike
             (position, rotation, result, temperatures,

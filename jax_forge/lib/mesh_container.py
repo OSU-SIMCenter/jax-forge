@@ -373,4 +373,3 @@ class MeshContainer:
         }
 
         return mesh_data
-

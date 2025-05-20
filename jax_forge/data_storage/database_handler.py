@@ -320,7 +320,6 @@ class DBMS:
         if current_series is None:
             current_series = self.current_series
             current_step = self.current_step
-        print(json.dumps(temperatures))
         query = """
             INSERT INTO strike
             (position, rotation, result, temperatures,
@@ -334,6 +333,7 @@ class DBMS:
         cur.execute(query,params)
         self.conn.commit()
         self.current_step += 1
+        print("Hit logged")
         return True
     
     def record_heating(

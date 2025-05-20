@@ -20,7 +20,7 @@ with open(yaml_path, "r") as f:
     configs = yaml.safe_load(f)
 
 
-db = DBMS(db_path=get_jaxforge_root() / "data" / "heated_cogging.db", new=False)
+db = DBMS(db_path=get_jaxforge_root() / "data_storage" / "database.db", new=False)
 series_id = str(uuid.uuid4())
 player_id = str(uuid.uuid4())
 
@@ -99,18 +99,22 @@ for d in depths:
             #    "Times": LIST_OF_TIME_STEPS}
             # If there were no temperature fields it returns {"Temperatures": -1, "Times": -1}
             heating_temperature_result = sim_handler.get_temperature_result()
+            print(heating_temperature_result)
 
             new_mesh = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
             final_meshes = sim_handler.get_unity_result()
             
             # SECOND TEMPERATURE RESULT FROM STRIKE
             strike_temperature_result = sim_handler.get_temperature_result()
+            print("Strike temp:")
+            print(strike_temperature_result)
 
-            temperatures = {"temp" : list(np.random.random(size=np.array(final_meshes["Vertices"]).shape))}
-            db.record_heating(position=list(t), power=np.random.randint(0,100), duration=np.random.randint(0,100),
-                              temperatures=temperatures)
+            heating_temperatures = {"temp" : heating_temperature_result["Temperatures"]}
+            strike_temperatures = {"temp": strike_temperature_result["Temperatures"]}
+            db.record_heating(position=list(t), power=100, duration=100,
+                              temperatures=heating_temperatures)
             db.record_strike(position=list(t), rotation=list(r), 
                              result=final_meshes, press_id=press_id,
-                             temperatures=temperatures)
+                             temperatures=strike_temperatures)
 # Plot the series using database informtion
 # visualize_series(series_id, db)

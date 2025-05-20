@@ -79,6 +79,7 @@ class SimulationHandler:
                 "Vertices": json["Vertices"],
                 "Triangles": json["Triangles"],
                 "Steps": 1,
+                "Temperatures": self.temperature_result["Temperatures"]
             }
         return self.unity_result
     
@@ -280,12 +281,14 @@ class SimulationHandler:
             "Vertices": flattened_vertices,
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
+            "Temperatures": temperature_fields if isinstance(self.problem, ThermalMechanical) else []
         }
         if isinstance(self.problem, ThermalMechanical):
             self.temperature_result = {
                 "Temperatures": temperature_fields,
                 "Times": time_steps,
             }
+            
         # start setting up next problem
         threading.Thread(target=self.__setup_jax, daemon=True).start()
 
@@ -389,12 +392,23 @@ class SimulationHandler:
             self.mesh_temperature_field = simulation.sol_list[1]
 
             i += 1
-
         result_surface_mesh = self.mesh.serialize_obj()
+
+        surface_inds = onp.unique(self.mesh.extract_faces().flatten())
+        current_temperature_field = ((simulation.sol_list[1]+self.problem.T0).reshape(-1))
+        surface_temperature_field = current_temperature_field[surface_inds].tolist()
+        
+        print("---JAX---")
+        print(simulation.problem.mesh[1].points[surface_inds])
+        #print("--Unity--")
+        #print(self.mesh.serialize_obj()["Vertices"])
+
+
         self.unity_result = {
             "Vertices": flattened_vertices,
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
+            "Temperatures": surface_temperature_field
         }
         self.temperature_result = {
                 "Temperatures": temperature_fields,
@@ -456,6 +470,7 @@ class SimulationHandler:
             "Vertices": flattened_vertices_obj,
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": i + 1,
+            "Temperatures": []
         }
         # start setting up next problem
         threading.Thread(target=self.__setup_jax, daemon=True).start()

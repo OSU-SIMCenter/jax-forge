@@ -164,7 +164,7 @@ class MeshContainer:
         pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, surface_faces)
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
-    def get_volumetric(self, mesh_density=1.5, refinement_factor=2.0, force_delaunay=False) -> "dict":
+    def get_volumetric(self, mesh_density=4, refinement_factor=2.0, force_delaunay=False) -> "dict":
 
         """
         Generates a volumetric mesh from the surface mesh.
@@ -298,10 +298,10 @@ class MeshContainer:
 
         # Define faces for each tet with outward-pointing normal convention
         original_faces = np.vstack([
-            tets[:, [1, 2, 3]],  # Opposing v0
-            tets[:, [0, 3, 2]],  # Opposing v1
-            tets[:, [0, 1, 3]],  # Opposing v2
-            tets[:, [0, 2, 1]]   # Opposing v3
+            tets[:, [1, 3, 2]],  # Opposing v0
+            tets[:, [0, 2, 3]],  # Opposing v1
+            tets[:, [0, 1, 2]],  # Opposing v2
+            tets[:, [0, 3, 1]]   # Opposing v3
         ])
 
         # Create canonical representation (sorted) for identification

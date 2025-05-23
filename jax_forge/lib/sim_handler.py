@@ -173,7 +173,7 @@ class SimulationHandler:
         timeout: int = 300
 
         step_size = initial_step_size
-        time_scale = 20.0/0.05
+        time_scale = 15.0/0.05
         time_step = time_scale * step_size
 
         flattened_vertices = []
@@ -276,12 +276,17 @@ class SimulationHandler:
 
             i += 1
 
+        if isinstance(self.problem, ThermalMechanical):
+            surface_inds = onp.unique(self.mesh.extract_faces().flatten())
+            current_temperature_field = ((simulation.sol_list[1]+self.problem.T0).reshape(-1))
+            surface_temperature_field = current_temperature_field[surface_inds].tolist()
+
         result_surface_mesh = self.mesh.serialize_obj()
         self.unity_result = {
             "Vertices": flattened_vertices,
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
-            "Temperatures": temperature_fields if isinstance(self.problem, ThermalMechanical) else []
+            "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else []
         }
         if isinstance(self.problem, ThermalMechanical):
             self.temperature_result = {
@@ -311,7 +316,7 @@ class SimulationHandler:
         self.temperature_result = None
 
         min_step_size: float = 1e-5
-        max_step_size: float = 20.0
+        max_step_size: float = 15.0
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
         timeout: int = 60
@@ -397,12 +402,6 @@ class SimulationHandler:
         surface_inds = onp.unique(self.mesh.extract_faces().flatten())
         current_temperature_field = ((simulation.sol_list[1]+self.problem.T0).reshape(-1))
         surface_temperature_field = current_temperature_field[surface_inds].tolist()
-        
-        print("---JAX---")
-        print(simulation.problem.mesh[1].points[surface_inds])
-        #print("--Unity--")
-        #print(self.mesh.serialize_obj()["Vertices"])
-
 
         self.unity_result = {
             "Vertices": flattened_vertices,

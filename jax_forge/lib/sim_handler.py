@@ -355,6 +355,7 @@ class SimulationHandler:
             # print(step_size)
             heating_temp = heating_power * (covered_displacement+step_size)/duration
             simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info(translated_bounds,heating_temp)
+            simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
             try:
                 simulation.update()
             except Exception as e:

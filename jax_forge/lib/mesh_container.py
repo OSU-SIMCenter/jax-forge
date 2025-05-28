@@ -189,7 +189,7 @@ class MeshContainer:
 
         # Surface handling
         angle = 40
-        forceParametrizablePatches = 0
+        forceParametrizablePatches = 1
         includeBoundary = 1
         curveAngle = 180
         gmsh.model.mesh.classifySurfaces(

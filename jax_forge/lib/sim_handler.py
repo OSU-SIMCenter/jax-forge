@@ -14,6 +14,8 @@ from jax_forge.lib.thermal_mechanical_sim import ThermalMechanicalSim
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.lib.press_info import PressInfo
 
+from jax_forge.jax_fem.solver import solver
+from jax_forge.lib.utilities import get_dirichlet_bc_info
 
 import numpy as onp
 
@@ -34,6 +36,8 @@ class SimulationHandler:
         self.thermalMechanicalCoupling = thermalMechanicalCoupling
         self.setup_logging = setup_logging
         self.mesh_temperature_field = mesh_temperature_field
+        self.solver = solver
+        self.wait = False
         if mesh_data:
             self.__setup_jax()
         atexit.register(self.__wait_for_setup)
@@ -61,11 +65,34 @@ class SimulationHandler:
             )
         else:
             self.problem = Plasticity(self.jax_mesh, vec=3, dim=3, gauss_order=1)
+        
+        # start setting up next problem
+        threading.Thread(target=self.__run_initial_step, daemon=True).start()
+
+    def __run_initial_step(self):
+        solver_options = {
+            'petsc_solver': {
+                'ksp_type': 'gmres',
+                'pc_type': 'eisenstat',    # Eisenstat preconditioner - cheaper than full ILU
+                'ksp_gmres_restart': 30,   # Smaller restart value for memory efficiency
+                'ksp_rtol': 1e-4,
+                'ksp_max_it': 1000,
+                'ksp_monitor': None
+            }
+        }
+        points = self.mesh.vtk.points
+        pbcs = self.get_custom_plasticity_dirichlet_bc_info()
+        tbcs = self.get_custom_thermal_dirichlet_bc_info(bounds=[-100,100])
+        self.problem.fe_u.update_Dirichlet_boundary_conditions(get_dirichlet_bc_info(points,pbcs[0],pbcs[2],pbcs[1]))
+        self.problem.fe_T.update_Dirichlet_boundary_conditions(get_dirichlet_bc_info(points,tbcs[0],tbcs[2],tbcs[1]))
+        _,_ = self.solver(self.problem,solver_options)
+        print("DONE WITH INITIAL STEP/PRECOMPILATION")
+        self.wait = False
 
     def __wait_for_setup(self):
         if self.mesh is None:
             return
-        while self.problem is None:
+        while self.wait:
             time.sleep(0.1)
 
     def set_mesh(self, mesh_data: "MeshContainer"):
@@ -199,6 +226,7 @@ class SimulationHandler:
                 self.data_dir,
                 self.get_custom_plasticity_dirichlet_bc_info(),
                 self.get_custom_thermal_dirichlet_bc_info(),
+                self.solver
             )
             simulation.update_timestep(time_step)
             simulation.custom_thermal_dirichlet_bc_info = None
@@ -257,9 +285,7 @@ class SimulationHandler:
                 continue
             covered_displacement += step_size
             displacements.append(step_size)
-            time_steps.append(time_step)
-            if isinstance(self.problem, ThermalMechanical):
-                temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
+            time_steps.append(time_step)                
             second_chance = False
             if res_val < 1 and step_size < max_step_size - 0.0001:
                 step_size *= growth_factor
@@ -277,9 +303,11 @@ class SimulationHandler:
 
             # update temperature field
             if isinstance(self.problem, ThermalMechanical):
+                simulation.sol_list[1][simulation.checks[0]] *= 0.9
                 surface_inds = onp.unique(self.mesh.extract_faces().flatten())
                 simulation.sol_list[1][surface_inds] *= 0.95
                 self.mesh_temperature_field = simulation.sol_list[1]
+                temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
 
             i += 1
 
@@ -307,6 +335,7 @@ class SimulationHandler:
             }
             
         # start setting up next problem
+        self.wait = True
         threading.Thread(target=self.__setup_jax, daemon=True).start()
 
         return self.mesh
@@ -347,6 +376,7 @@ class SimulationHandler:
             self.data_dir,
             self.get_custom_plasticity_dirichlet_bc_info(),
             self.get_custom_thermal_dirichlet_bc_info(),
+            self.solver
         )
         simulation.update_timestep(step_size)
         translated_bounds = [x-translation_vector[0] for x in heating_bounds]
@@ -392,7 +422,6 @@ class SimulationHandler:
                 continue
             covered_displacement += step_size
             displacements.append(0)
-            temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
             time_steps.append(step_size)
             second_chance = False
             if res_val < 1 and step_size < max_step_size - 0.0001:
@@ -410,6 +439,8 @@ class SimulationHandler:
             surface_inds = onp.unique(self.mesh.extract_faces().flatten())
             simulation.sol_list[1][surface_inds] *= 0.95
             self.mesh_temperature_field = simulation.sol_list[1]
+            temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
+
 
             i += 1
         result_surface_mesh = self.mesh.serialize_obj()
@@ -434,69 +465,8 @@ class SimulationHandler:
                 "Times": time_steps,
             }
         # start setting up next problem
+        self.wait = True
         threading.Thread(target=self.__setup_jax, daemon=True).start()
 
-        return self.mesh
-
-    def execute_simulation(
-        self,
-        force: float,
-        quaternion: "list[float]",
-        translation_vector: "list[float]",
-        step_size: float = 0.01,
-        heating_bounds: "list[float]" = None,
-        heating_power: float = 0
-    ) -> "MeshContainer":
-
-        self.__setup_logging()
-        self.__wait_for_setup()
-
-        flattened_vertices_obj = []
-        presses = [
-            Press(self.mesh, translation_vector, quaternion, force, self.press_info),
-            Press(self.mesh, translation_vector, quaternion, -force, self.press_info),
-        ]
-        if isinstance(self.problem, ThermalMechanical):
-            simulation = ThermalMechanicalSim(
-                self.problem,
-                presses,
-                self.mesh,
-                self.data_dir,
-                self.get_custom_plasticity_dirichlet_bc_info(),
-                self.get_custom_thermal_dirichlet_bc_info(heating_bounds, heating_power),
-            )
-        elif isinstance(self.problem, Plasticity):
-            simulation = PlasticitySim(
-                self.problem,
-                presses,
-                self.data_dir,
-                self.get_custom_plasticity_dirichlet_bc_info(),
-            )
-        num_steps = force // step_size if not step_size == 0 else 25
-        for i in range(num_steps):
-            print(f"STEP {i+1}")
-            if i == 1 and isinstance(self.problem, ThermalMechanical): simulation.custom_thermal_dirichlet_bc_info = None
-            simulation.update(dirichlet_bc_info=True)
-            res_val = simulation.res_vals[-1]
-            if res_val > 1:
-                break
-            # update mesh
-            self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]
-            self.mesh.__get_surface()
-            flattened_vertices_obj.extend(self.mesh.serialize_obj()["Vertices"])
-        result_surface_mesh = self.mesh.serialize_obj()
-        self.unity_result = {
-            "Vertices": flattened_vertices_obj,
-            "Triangles": result_surface_mesh["Triangles"],
-            "Steps": i + 1,
-            "Temperatures": [],
-            "Pressure": 33, # my stand in pressure value goes from 0 to 100
-                            # feel free to change this, but message Jonah if you do
-            "StressField": [],
-            "AverageStress": -1,
-            "AverageStrain": -1
-        }
-        # start setting up next problem
-        threading.Thread(target=self.__setup_jax, daemon=True).start()
         return self.mesh
     

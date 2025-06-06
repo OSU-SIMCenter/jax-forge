@@ -21,13 +21,20 @@ class ThermalMechanical(Problem):
         alpha = 2.31e-5  # thermal expansion coefficient
         self.kappa = alpha * (2 * self.mu + 3 * self.lmbda)
         self.C = 910e-6 * rho  # specific heat per unit volume at constant strain
-        self.k = 237e-6  # thermal conductivity
+        self.k = 237e-5  # thermal conductivity
 
         self.dt = 0.1
 
         # MODIFIED FOR PLASTICITY
         self.epsilons_old = np.zeros((len(self.fe_u.cells), self.fe_u.num_quads, self.fe_u.vec, self.dim))
         self.sigmas_old = np.zeros_like(self.epsilons_old)
+        self.internal_vars = [
+            np.zeros_like(self.epsilons_old),
+            np.zeros((len(self.fe_T.cells), self.fe_T.num_quads, self.fe_T.vec)),
+            self.dt * np.ones(self.num_cells),
+            self.sigmas_old,
+            self.epsilons_old,
+        ]
 
     def set_params(self, params):
         sol_u_old, sol_dT_old = params

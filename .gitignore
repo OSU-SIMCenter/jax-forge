@@ -184,3 +184,5 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+/jax_forge/data
+/jax_forge/tmp

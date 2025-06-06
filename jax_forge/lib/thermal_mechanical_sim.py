@@ -21,6 +21,7 @@ class ThermalMechanicalSim:
         data_dir: "str|None",
         custom_plasticity_dirichlet_bc_info: "list|None",
         custom_thermal_dirichlet_bc_info: "list|None",
+        solver
     ):
         self.problem = problem
         self.presses = presses
@@ -40,6 +41,8 @@ class ThermalMechanicalSim:
         self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
 
         self.press_points = [onp.array([]), onp.array([])]
+
+        self.solver = solver
 
     def get_plasticity_dirichlet_bc_info_and_predicted_displacements(
         self, custom_plasticity_dirichlet_bc_info=None
@@ -93,6 +96,8 @@ class ThermalMechanicalSim:
         # print(predicted_displacements)
         # print(predicted_displacements[any_checks])
         # print((predicted_displacements-self.sol_list[0])[any_checks])
+
+        self.checks = combined_checks
 
         return (
             get_dirichlet_bc_info(
@@ -159,8 +164,9 @@ class ThermalMechanicalSim:
         print(f"DirichletBCInfo: {time.time()-start1}")
 
         start2 = time.time()
+        temp_prob = copy.deepcopy(self.problem)
         problem, sol_list, res_val, avg_stress = self.run_simulation_step(
-            copy.deepcopy(self.problem), dirichlet_bc_info, initial_guess, save_path
+            self.problem, dirichlet_bc_info, initial_guess, save_path
         )
         print(f"Simulation: {time.time()-start2}")
 
@@ -171,6 +177,8 @@ class ThermalMechanicalSim:
             for press in self.presses:
                 press.update()
             self.step += 1
+        else:
+            self.problem = temp_prob
 
         self.res_vals.append(res_val)
 
@@ -193,7 +201,7 @@ class ThermalMechanicalSim:
         # solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
-        sol_list, res_val = solver(problem, solver_options)
+        sol_list, res_val = self.solver(problem, solver_options)
         # problem.update_stress_strain(sol_list)
         problem.set_params(sol_list)
 

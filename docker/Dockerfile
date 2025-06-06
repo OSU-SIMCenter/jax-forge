@@ -15,11 +15,8 @@ RUN apt-get update && apt-get install -y \
 # Install pip and wheel
 RUN pip install --no-cache-dir --upgrade pip wheel
 
-# Install mpi4py (dependency for petsc4py)
+# Install mpi4py
 RUN pip install --no-cache-dir mpi4py
-
-# Install petsc and petsc4py
-RUN pip install --no-cache-dir petsc petsc4py
 
 # Start a new stage
 FROM python:3.9-slim

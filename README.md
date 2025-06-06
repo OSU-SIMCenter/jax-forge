@@ -11,7 +11,7 @@ https://arxiv.org/abs/2212.00964
 
 
 ## Installation Instructions (MacOS and Linux)
- - Currently JAX-FEM does not run well on Windows due to limitations of the Petsc
+ - Currently JAX-FEM does not run well on Windows due to limitations of the
 
 ```
 conda env create -n ENVNAME -f environment.yml

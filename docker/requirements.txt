@@ -15,4 +15,3 @@ scikit-spatial==8.0.0
 pyvista==0.43.9
 imageio==2.34.1
 mpi4py
-petsc4py

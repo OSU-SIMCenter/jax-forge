@@ -79,7 +79,12 @@ class SimulationHandler:
                 "Vertices": json["Vertices"],
                 "Triangles": json["Triangles"],
                 "Steps": 1,
-                "Temperatures": self.temperature_result["Temperatures"]
+                "Temperatures": self.temperature_result["Temperatures"],
+                "Pressure": 33, # my stand in pressure value goes from 0 to 100
+                                # feel free to change this, but message Jonah if you do
+                "StressField": -1,
+                "AverageStress": -1,
+                "AverageStrain": -1
             }
         return self.unity_result
     
@@ -272,6 +277,8 @@ class SimulationHandler:
 
             # update temperature field
             if isinstance(self.problem, ThermalMechanical):
+                surface_inds = onp.unique(self.mesh.extract_faces().flatten())
+                simulation.sol_list[1][surface_inds] *= 0.95
                 self.mesh_temperature_field = simulation.sol_list[1]
 
             i += 1
@@ -286,7 +293,12 @@ class SimulationHandler:
             "Vertices": flattened_vertices,
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
-            "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else []
+            "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
+            "Pressure": 33, # my stand in pressure value goes from 0 to 100
+                            # feel free to change this, but message Jonah if you do
+            "StressField": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
+            "AverageStress": displacements,
+            "AverageStrain": displacements
         }
         if isinstance(self.problem, ThermalMechanical):
             self.temperature_result = {
@@ -395,6 +407,8 @@ class SimulationHandler:
             flattened_vertices.extend(self.mesh.serialize_obj()["Vertices"])
 
             # update temperature field
+            surface_inds = onp.unique(self.mesh.extract_faces().flatten())
+            simulation.sol_list[1][surface_inds] *= 0.95
             self.mesh_temperature_field = simulation.sol_list[1]
 
             i += 1
@@ -408,7 +422,12 @@ class SimulationHandler:
             "Vertices": flattened_vertices,
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
-            "Temperatures": surface_temperature_field
+            "Temperatures": surface_temperature_field,
+            "Pressure": 33, # my stand in pressure value goes from 0 to 100
+                            # feel free to change this, but message Jonah if you do
+            "StressField": surface_temperature_field,
+            "AverageStress": displacements,
+            "AverageStrain": displacements
         }
         self.temperature_result = {
                 "Temperatures": temperature_fields,
@@ -470,7 +489,12 @@ class SimulationHandler:
             "Vertices": flattened_vertices_obj,
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": i + 1,
-            "Temperatures": []
+            "Temperatures": [],
+            "Pressure": 33, # my stand in pressure value goes from 0 to 100
+                            # feel free to change this, but message Jonah if you do
+            "StressField": [],
+            "AverageStress": -1,
+            "AverageStrain": -1
         }
         # start setting up next problem
         threading.Thread(target=self.__setup_jax, daemon=True).start()

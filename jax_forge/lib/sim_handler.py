@@ -39,6 +39,7 @@ class SimulationHandler:
         self.solver = solver
         self.wait = False
         if mesh_data:
+            self.wait = True
             self.__setup_jax()
         atexit.register(self.__wait_for_setup)
 
@@ -97,6 +98,7 @@ class SimulationHandler:
 
     def set_mesh(self, mesh_data: "MeshContainer"):
         self.mesh = mesh_data
+        self.wait = True
         self.__setup_jax()
 
     def get_unity_result(self) -> dict:
@@ -202,7 +204,7 @@ class SimulationHandler:
         max_step_size: float = 0.05
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
-        timeout: int = 300
+        timeout: int = 60
 
         step_size = initial_step_size
         time_scale = 15.0/0.05
@@ -303,9 +305,9 @@ class SimulationHandler:
 
             # update temperature field
             if isinstance(self.problem, ThermalMechanical):
-                simulation.sol_list[1][simulation.checks[0]] *= 0.9
                 surface_inds = onp.unique(self.mesh.extract_faces().flatten())
                 simulation.sol_list[1][surface_inds] *= 0.95
+                simulation.sol_list[1][simulation.checks[0]] *= 0.9
                 self.mesh_temperature_field = simulation.sol_list[1]
                 temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
 
@@ -360,7 +362,7 @@ class SimulationHandler:
         max_step_size: float = 15.0
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
-        timeout: int = 60
+        timeout: int = 30
 
         step_size = initial_step_size
 

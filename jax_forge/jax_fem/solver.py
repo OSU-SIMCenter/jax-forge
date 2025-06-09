@@ -5,6 +5,7 @@ import numpy as onp
 from jax.experimental.sparse import BCOO
 import scipy
 import time
+from petsc4py import PETSc
 
 from jax_forge.jax_fem import logger
 
@@ -13,7 +14,7 @@ config.update("jax_enable_x64", True)
 
 
 ################################################################################
-# JAX solver
+# JAX solver or scipy solver or PETSc solver
 
 def jax_solve(A, b, x0, precond):
     """Solves the equilibrium equation using a JAX solver.
@@ -24,9 +25,9 @@ def jax_solve(A, b, x0, precond):
         Whether to calculate the preconditioner or not
     """
     logger.debug(f"JAX Solver - Solving linear system")
-    #indptr, indices, data = A.indptr, A.indices, A.data
-    #A_sp_scipy = scipy.sparse.csr_array((data, indices, indptr), shape=A.shape)
-    A_sp_scipy = scipy.sparse.csr_matrix(A)
+    #indptr, indices, data = A.getValuesCSR()
+    #A_sp_scipy = scipy.sparse.csr_array((data, indices, indptr), shape=A.getSize())
+    A_sp_scipy = A
     A = BCOO.from_scipy_sparse(A_sp_scipy).sort_indices()
     jacobi = np.array(A_sp_scipy.diagonal())
     pc = lambda x: x * (1. / jacobi) if precond else None
@@ -58,6 +59,35 @@ def umfpack_solve(A, b):
     logger.debug(f'Scipy Solver - Finished solving, linear solve res = {np.linalg.norm(Asp @ x - b)}')
     return x
 
+
+def petsc_solve(A, b, ksp_type, pc_type):
+    rhs = PETSc.Vec().createSeq(len(b))
+    rhs.setValues(range(len(b)), onp.array(b))
+    ksp = PETSc.KSP().create()
+    ksp.setOperators(A)
+    ksp.setFromOptions()
+    ksp.setType(ksp_type)
+    ksp.pc.setType(pc_type)
+
+    # TODO: This works better. Do we need to generalize the code a little bit?
+    if ksp_type == 'tfqmr':
+        ksp.pc.setFactorSolverType('mumps')
+
+    logger.debug(f'PETSc Solver - Solving linear system with ksp_type = {ksp.getType()}, pc = {ksp.pc.getType()}')
+    x = PETSc.Vec().createSeq(len(b))
+    ksp.solve(rhs, x)
+
+    # Verify convergence
+    y = PETSc.Vec().createSeq(len(b))
+    A.mult(x, y)
+
+    err = np.linalg.norm(y.getArray() - rhs.getArray())
+    logger.debug(f"PETSc Solver - Finished solving, linear solve res = {err}")
+    assert err < 0.1, f"PETSc linear solver failed to converge, err = {err}"
+
+    return x.getArray()
+
+
 def linear_solver(A, b, x0, solver_options):
 
     # If user does not specify any solver, set jax_solver as the default one.
@@ -69,6 +99,10 @@ def linear_solver(A, b, x0, solver_options):
         x = jax_solve(A, b, x0, precond)
     elif 'umfpack_solver' in solver_options:
         x = umfpack_solve(A, b)
+    elif 'petsc_solver' in solver_options:   
+        ksp_type = solver_options['petsc_solver']['ksp_type'] if 'ksp_type' in solver_options['petsc_solver'] else  'bcgsl' 
+        pc_type = solver_options['petsc_solver']['pc_type'] if 'pc_type' in solver_options['petsc_solver'] else 'ilu'
+        x = petsc_solve(A, b, ksp_type, pc_type)
     elif 'custom_solver' in solver_options:
         # Users can define their own solver
         custom_solver = solver_options['custom_solver']
@@ -243,55 +277,37 @@ def line_search(problem, dofs, inc):
 
 
 def get_A(problem):
-    """
-    Create sparse matrix A for finite element problem without using PETSc.
-    Uses SciPy sparse matrices instead.
-    """
-    
-    # Create the base sparse matrix using scipy
     logger.debug(f"Creating sparse matrix with scipy...")
-    A_sp_scipy = scipy.sparse.csr_array(
-        (np.array(problem.V), (problem.I, problem.J)),
-        shape=(problem.num_total_dofs_all_vars, problem.num_total_dofs_all_vars)
-    )
-    
-    # Apply linear multipoint constraints if they exist
-    if hasattr(problem, 'P_mat'):
-        # Convert P_mat to scipy sparse format if it isn't already
-        if hasattr(problem.P_mat, 'tocsr'):
-            P = problem.P_mat.tocsr()
-        else:
-            # Assume P_mat is already in the correct format
-            P = problem.P_mat
-        
-        # Apply constraint: A_new = P^T * A * P
-        tmp = A_sp_scipy @ P  # Matrix multiplication A * P
-        P_T = P.transpose()
-        A_sp_scipy = P_T @ tmp  # P^T * (A * P)
-    
-    # Zero out rows corresponding to Dirichlet boundary conditions
-    rows_to_zero = []
-    
+    A_sp_scipy = scipy.sparse.csr_array((onp.array(problem.V), (problem.I, problem.J)),
+        shape=(problem.num_total_dofs_all_vars, problem.num_total_dofs_all_vars))
+    # logger.info(f"Global sparse matrix takes about {A_sp_scipy.data.shape[0]*8*3/2**30} G memory to store.")
+
     for ind, fe in enumerate(problem.fes):
         for i in range(len(fe.node_inds_list)):
-            row_inds = np.array(
-                fe.node_inds_list[i] * fe.vec + fe.vec_inds_list[i] + problem.offset[ind], 
-                dtype=np.int32
-            )
-            rows_to_zero.extend(row_inds)
-    
-    # Zero out the specified rows
-    if rows_to_zero:
-        # Convert to CSR format for efficient row operations
-        
-        # Zero out rows by setting all elements in those rows to zero
-        for row in rows_to_zero:
-            A_sp_scipy.data[A_sp_scipy.indptr[row]:A_sp_scipy.indptr[row+1]] = 0
-        
-        # Eliminate zeros to maintain sparsity
-        A_sp_scipy.eliminate_zeros()
-    A_sp_scipy = A_sp_scipy.todense()
-    
+            row_inds = onp.array(fe.node_inds_list[i] * fe.vec + fe.vec_inds_list[i] + problem.offset[ind], dtype=onp.int32)
+            for row_ind in row_inds:
+                A_sp_scipy.data[A_sp_scipy.indptr[row_ind]: A_sp_scipy.indptr[row_ind + 1]] = 0.
+                A_sp_scipy[row_ind, row_ind] = 1.
+
+    # A = PETSc.Mat().createAIJ(size=A_sp_scipy.shape, 
+    #                           csr=(A_sp_scipy.indptr.astype(PETSc.IntType, copy=False),
+    #                                A_sp_scipy.indices.astype(PETSc.IntType, copy=False), 
+    #                                A_sp_scipy.data))
+
+    # for ind, fe in enumerate(problem.fes):
+    #     for i in range(len(fe.node_inds_list)):
+    #         row_inds = onp.array(fe.node_inds_list[i] * fe.vec + fe.vec_inds_list[i] + problem.offset[ind], dtype=onp.int32)
+    #         A.zeroRows(row_inds)
+
+    # Linear multipoint constraints
+    if hasattr(problem, 'P_mat'):
+        P = PETSc.Mat().createAIJ(size=problem.P_mat.shape, csr=(problem.P_mat.indptr.astype(PETSc.IntType, copy=False),
+                                                   problem.P_mat.indices.astype(PETSc.IntType, copy=False), problem.P_mat.data))
+
+        tmp = A.matMult(P)
+        P_T = P.transpose()
+        A = P_T.matMult(tmp)
+
     return A_sp_scipy
 
 

@@ -73,17 +73,17 @@ class SimulationHandler:
         threading.Thread(target=self.__run_initial_step, daemon=True).start()
 
     def __run_initial_step(self):
-        solver_options = {
-            'petsc_solver': {
-                'ksp_type': 'gmres',
-                'pc_type': 'eisenstat',    # Eisenstat preconditioner - cheaper than full ILU
-                'ksp_gmres_restart': 30,   # Smaller restart value for memory efficiency
-                'ksp_rtol': 1e-4,
-                'ksp_max_it': 1000,
-                'ksp_monitor': None
-            }
-        }
-        #solver_options = {'jax_solver': {'precond': True}}
+        # solver_options = {
+        #     'petsc_solver': {
+        #         'ksp_type': 'gmres',
+        #         'pc_type': 'eisenstat',    # Eisenstat preconditioner - cheaper than full ILU
+        #         'ksp_gmres_restart': 30,   # Smaller restart value for memory efficiency
+        #         'ksp_rtol': 1e-4,
+        #         'ksp_max_it': 1000,
+        #         'ksp_monitor': None
+        #     }
+        # }
+        solver_options = {'jax_solver': {'precond': True}}
         points = self.mesh.vtk.points
         pbcs = self.get_custom_plasticity_dirichlet_bc_info()
         tbcs = self.get_custom_thermal_dirichlet_bc_info(bounds=[-100,100])

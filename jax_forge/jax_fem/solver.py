@@ -25,8 +25,9 @@ def jax_solve(A, b, x0, precond):
         Whether to calculate the preconditioner or not
     """
     logger.debug(f"JAX Solver - Solving linear system")
-    indptr, indices, data = A.getValuesCSR()
-    A_sp_scipy = scipy.sparse.csr_array((data, indices, indptr), shape=A.getSize())
+    #indptr, indices, data = A.getValuesCSR()
+    #A_sp_scipy = scipy.sparse.csr_array((data, indices, indptr), shape=A.getSize())
+    A_sp_scipy = A
     A = BCOO.from_scipy_sparse(A_sp_scipy).sort_indices()
     jacobi = np.array(A_sp_scipy.diagonal())
     pc = lambda x: x * (1. / jacobi) if precond else None
@@ -281,15 +282,22 @@ def get_A(problem):
         shape=(problem.num_total_dofs_all_vars, problem.num_total_dofs_all_vars))
     # logger.info(f"Global sparse matrix takes about {A_sp_scipy.data.shape[0]*8*3/2**30} G memory to store.")
 
-    A = PETSc.Mat().createAIJ(size=A_sp_scipy.shape, 
-                              csr=(A_sp_scipy.indptr.astype(PETSc.IntType, copy=False),
-                                   A_sp_scipy.indices.astype(PETSc.IntType, copy=False), 
-                                   A_sp_scipy.data))
-
     for ind, fe in enumerate(problem.fes):
         for i in range(len(fe.node_inds_list)):
             row_inds = onp.array(fe.node_inds_list[i] * fe.vec + fe.vec_inds_list[i] + problem.offset[ind], dtype=onp.int32)
-            A.zeroRows(row_inds)
+            for row_ind in row_inds:
+                A_sp_scipy.data[A_sp_scipy.indptr[row_ind]: A_sp_scipy.indptr[row_ind + 1]] = 0.
+                A_sp_scipy[row_ind, row_ind] = 1.
+
+    # A = PETSc.Mat().createAIJ(size=A_sp_scipy.shape, 
+    #                           csr=(A_sp_scipy.indptr.astype(PETSc.IntType, copy=False),
+    #                                A_sp_scipy.indices.astype(PETSc.IntType, copy=False), 
+    #                                A_sp_scipy.data))
+
+    # for ind, fe in enumerate(problem.fes):
+    #     for i in range(len(fe.node_inds_list)):
+    #         row_inds = onp.array(fe.node_inds_list[i] * fe.vec + fe.vec_inds_list[i] + problem.offset[ind], dtype=onp.int32)
+    #         A.zeroRows(row_inds)
 
     # Linear multipoint constraints
     if hasattr(problem, 'P_mat'):
@@ -300,7 +308,7 @@ def get_A(problem):
         P_T = P.transpose()
         A = P_T.matMult(tmp)
 
-    return A
+    return A_sp_scipy
 
 
 ################################################################################

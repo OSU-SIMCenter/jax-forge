@@ -81,6 +81,7 @@ class SimulationHandler:
                 'ksp_monitor': None
             }
         }
+        #solver_options = {'jax_solver': {'precond': True}}
         points = self.mesh.vtk.points
         pbcs = self.get_custom_plasticity_dirichlet_bc_info()
         tbcs = self.get_custom_thermal_dirichlet_bc_info(bounds=[-100,100])
@@ -269,7 +270,7 @@ class SimulationHandler:
                 continue
             # handle simulation results
             res_val = simulation.res_vals[-1]
-            if res_val > 1:
+            if res_val >= 1:
                 print("SIMULATION BLEW UP")
                 # reduce step size
                 # print(f"RES_VAL: {res_val}")
@@ -305,12 +306,8 @@ class SimulationHandler:
 
             # update temperature field
             if isinstance(self.problem, ThermalMechanical):
-                surface_inds = onp.unique(self.mesh.extract_faces().flatten())
-                simulation.sol_list[1][surface_inds] *= 0.95
-                simulation.sol_list[1][simulation.checks[0]] *= 0.9
                 self.mesh_temperature_field = simulation.sol_list[1]
                 temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
-
             i += 1
 
         if isinstance(self.problem, ThermalMechanical):
@@ -387,6 +384,7 @@ class SimulationHandler:
         i = 0
         covered_displacement = 0
         second_chance = False
+        cool_step = False
         while time.time() - start_time < timeout:
             print(f"STEP {i+1}")
             # base cases
@@ -394,12 +392,18 @@ class SimulationHandler:
                 step_size = duration - covered_displacement
                 simulation.update_timestep(step_size)
             if covered_displacement >= (duration - 0.00001):
-                break
+                if cool_step: break
+                cool_step = True
             # simulation step
             # print(step_size)
-            heating_temp = heating_power * (covered_displacement+step_size)/duration
-            simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info(translated_bounds,heating_temp)
-            simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
+            if not cool_step:
+                heating_temp = heating_power * (covered_displacement+step_size)/duration
+                simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info(translated_bounds,heating_temp)
+                simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
+            else:
+                simulation.update_timestep(max_step_size/3.)
+                simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info()
+                simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
             try:
                 simulation.update()
             except Exception as e:
@@ -409,7 +413,7 @@ class SimulationHandler:
                 continue
             # handle simulation results
             res_val = simulation.res_vals[-1]
-            if res_val > 1:
+            if res_val >= 1:
                 print("SIMULATION BLEW UP")
                 # reduce step size
                 # print(f"RES_VAL: {res_val}")
@@ -438,12 +442,8 @@ class SimulationHandler:
             flattened_vertices.extend(self.mesh.serialize_obj()["Vertices"])
 
             # update temperature field
-            surface_inds = onp.unique(self.mesh.extract_faces().flatten())
-            simulation.sol_list[1][surface_inds] *= 0.95
             self.mesh_temperature_field = simulation.sol_list[1]
             temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
-
-
             i += 1
         result_surface_mesh = self.mesh.serialize_obj()
 

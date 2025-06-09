@@ -25,7 +25,7 @@ class ThermalMechanicalSim:
     ):
         self.problem = problem
         self.presses = presses
-        self.surface_inds = onp.unique(mesh.extract_faces())
+        self.surface_inds = onp.unique(mesh.extract_faces().flatten())
         self.data_dir = data_dir
         self.res_vals = []
         # self.avg_stresses = []
@@ -43,6 +43,8 @@ class ThermalMechanicalSim:
         self.press_points = [onp.array([]), onp.array([])]
 
         self.solver = solver
+
+        self.checks = None
 
     def get_plasticity_dirichlet_bc_info_and_predicted_displacements(
         self, custom_plasticity_dirichlet_bc_info=None
@@ -152,6 +154,12 @@ class ThermalMechanicalSim:
                 custom_plasticity_dirichlet_bc_info
             )
         )
+        
+        self.sol_list[1][self.surface_inds] *= 0.97
+        self.sol_list[1][self.checks[0]] *= 0.95
+        self.set_temperature_field(self.sol_list[1])
+        #self.custom_thermal_dirichlet_bc_info[2][:] = self.sol_list[1]
+
         if not custom_thermal_dirichlet_bc_info: custom_thermal_dirichlet_bc_info = self.custom_thermal_dirichlet_bc_info
         thermal_dirichlet_bc_info, predicted_temperature_differences = (
             self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(
@@ -166,7 +174,7 @@ class ThermalMechanicalSim:
         start2 = time.time()
         temp_prob = copy.deepcopy(self.problem)
         problem, sol_list, res_val, avg_stress = self.run_simulation_step(
-            self.problem, dirichlet_bc_info, initial_guess, save_path
+            self.problem, dirichlet_bc_info, initial_guess
         )
         print(f"Simulation: {time.time()-start2}")
 
@@ -177,41 +185,47 @@ class ThermalMechanicalSim:
             for press in self.presses:
                 press.update()
             self.step += 1
+
+            self.sol_list[1][self.surface_inds] *= 0.98
+            self.sol_list[1][self.checks[0]] *= 0.97
+            self.set_temperature_field(self.sol_list[1])
+            #self.custom_thermal_dirichlet_bc_info[2][:] = self.sol_list[1]
+
+            self.problem.set_params(self.sol_list)
+
+            if save_path:
+                save_sol(problem.fes[0],sol_list[0],save_path)
+                save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
+                save_sol(problem.fes[1],sol_list[1],save_path_temp)
         else:
             self.problem = temp_prob
 
         self.res_vals.append(res_val)
 
-    def run_simulation_step(self, problem, dirichlet_bc_info, initial_guess, save_path=None):
+    def run_simulation_step(self, problem, dirichlet_bc_info, initial_guess):
         problem.set_params(self.sol_list)
         problem.fes[0].update_Dirichlet_boundary_conditions(dirichlet_bc_info[0])
         problem.fes[1].update_Dirichlet_boundary_conditions(dirichlet_bc_info[1])
-        # solver_options = {
-        #     'petsc_solver': {
-        #         'ksp_type': 'gmres',
-        #         'pc_type': 'eisenstat',    # Eisenstat preconditioner - cheaper than full ILU
-        #         'ksp_gmres_restart': 30,   # Smaller restart value for memory efficiency
-        #         'ksp_rtol': 1e-4,
-        #         'ksp_max_it': 1000,
-        #         'ksp_monitor': None
-        #     },
-        #     'initial_guess': initial_guess
-        # }
+        solver_options = {
+            'petsc_solver': {
+                'ksp_type': 'gmres',
+                'pc_type': 'eisenstat',    # Eisenstat preconditioner - cheaper than full ILU
+                'ksp_gmres_restart': 30,   # Smaller restart value for memory efficiency
+                'ksp_rtol': 1e-4,
+                'ksp_max_it': 1000,
+                'ksp_monitor': None
+            },
+            'initial_guess': initial_guess
+        }
         # solver_options = {'petsc_solver': {'ksp_type': 'bcgsl', 'pc_type': 'ilu'}, 'initial_guess': initial_guess}
-        solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
+        # solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = self.solver(problem, solver_options)
         # problem.update_stress_strain(sol_list)
-        problem.set_params(sol_list)
-
+        # problem.set_params(sol_list)
         # print("TEMPERATURES")
         # print(sol_list[1][...,0])
-
-        if save_path:
-            save_sol(problem.fes[0], sol_list[0], save_path)
-            save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
-            save_sol(problem.fes[1],sol_list[1],save_path_temp)
         return problem, sol_list, res_val, None
     
     def update_timestep(self, dt):

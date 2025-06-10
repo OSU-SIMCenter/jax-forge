@@ -36,6 +36,7 @@ class MeshContainer:
 
     def __init__(self, mesh, is_json=True, is_surface=False, standalone=False,tmp_filepath=None):
         self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else get_jaxforge_root() / Path("jax_forge/tmp")
+       #  self.tmp_filepath = Path("/Users/jonahsagers/Documents/GitHub/NeoForgeServer/dist/jax-forge/jax_forge/tmp")
         self.tmp_obj = self.tmp_filepath / "tmp.obj"
         self.tmp_stl = self.tmp_filepath / "tmp.stl"
         self.tmp_vtk = self.tmp_filepath / "tmp.vtk"

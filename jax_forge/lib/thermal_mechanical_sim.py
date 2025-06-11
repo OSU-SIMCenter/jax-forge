@@ -1,4 +1,5 @@
 import numpy as onp
+import jax.numpy as np
 from jax_forge.jax_fem.solver import solver
 from jax_forge.jax_fem.utils import save_sol
 import os
@@ -40,7 +41,7 @@ class ThermalMechanicalSim:
         self.problem.set_params(self.sol_list)
         self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
 
-        self.press_points = [onp.array([]), onp.array([])]
+        self.press_checks = [onp.array([]), onp.array([])]
 
         self.solver = solver
 
@@ -56,7 +57,7 @@ class ThermalMechanicalSim:
             checks, displacements = press.get_checks_and_displacements(
                 self.problem, [self.sol_list[0]], [self.prev_sol_list[0]]
             )
-            self.press_points[i] = checks.nonzero()[0]
+            self.press_checks[i] = checks
             combined_displacements[press.vecs] += displacements
             combined_checks[press.vecs] = onp.array(
                 [
@@ -146,61 +147,74 @@ class ThermalMechanicalSim:
             os.path.join(self.data_dir, f"u_{self.step+1:03d}.vtu") if self.data_dir else None
         )
 
-        start1 = time.time()
-
-        if not custom_plasticity_dirichlet_bc_info: custom_plasticity_dirichlet_bc_info = self.custom_plasticity_dirichlet_bc_info
-        plasticity_dirichlet_bc_info, predicted_displacements = (
-            self.get_plasticity_dirichlet_bc_info_and_predicted_displacements(
-                custom_plasticity_dirichlet_bc_info
-            )
-        )
-        
-        self.sol_list[1][self.surface_inds] *= 0.97
-        self.sol_list[1][self.checks[0]] *= 0.95
-        self.set_temperature_field(self.sol_list[1])
-        #self.custom_thermal_dirichlet_bc_info[2][:] = self.sol_list[1]
-
-        if not custom_thermal_dirichlet_bc_info: custom_thermal_dirichlet_bc_info = self.custom_thermal_dirichlet_bc_info
-        thermal_dirichlet_bc_info, predicted_temperature_differences = (
-            self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(
-                custom_thermal_dirichlet_bc_info
-            )
-        )
-
-        dirichlet_bc_info = [plasticity_dirichlet_bc_info, thermal_dirichlet_bc_info]
-        initial_guess = [predicted_displacements, predicted_temperature_differences]
-        print(f"DirichletBCInfo: {time.time()-start1}")
-
-        start2 = time.time()
         temp_prob = copy.deepcopy(self.problem)
-        problem, sol_list, res_val, avg_stress = self.run_simulation_step(
-            self.problem, dirichlet_bc_info, initial_guess
-        )
-        print(f"Simulation: {time.time()-start2}")
+        temp_sol_list = copy.deepcopy(self.sol_list)
+        temp_prev_sol_list = copy.deepcopy(self.prev_sol_list)
+        
+        try:
+            start1 = time.time()
 
-        if res_val <= 1:
-            self.problem = problem
-            self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
-            self.sol_list = [onp.array(sol_list[0]), onp.array(sol_list[1])]
-            for press in self.presses:
-                press.update()
-            self.step += 1
-
-            self.sol_list[1][self.surface_inds] *= 0.98
-            self.sol_list[1][self.checks[0]] *= 0.97
+            if not custom_plasticity_dirichlet_bc_info: custom_plasticity_dirichlet_bc_info = self.custom_plasticity_dirichlet_bc_info
+            plasticity_dirichlet_bc_info, predicted_displacements = (
+                self.get_plasticity_dirichlet_bc_info_and_predicted_displacements(
+                    custom_plasticity_dirichlet_bc_info
+                )
+            )
+            
+            self.sol_list[1][self.surface_inds] *= 0.97
+            self.sol_list[1][self.checks[0]] *= 0.95
             self.set_temperature_field(self.sol_list[1])
             #self.custom_thermal_dirichlet_bc_info[2][:] = self.sol_list[1]
 
-            self.problem.set_params(self.sol_list)
+            if not custom_thermal_dirichlet_bc_info: custom_thermal_dirichlet_bc_info = self.custom_thermal_dirichlet_bc_info
+            thermal_dirichlet_bc_info, predicted_temperature_differences = (
+                self.get_thermal_dirichlet_bc_info_and_predicted_temperature_differences(
+                    custom_thermal_dirichlet_bc_info
+                )
+            )
 
-            if save_path:
-                save_sol(problem.fes[0],sol_list[0],save_path)
-                save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
-                save_sol(problem.fes[1],sol_list[1],save_path_temp)
-        else:
+            dirichlet_bc_info = [plasticity_dirichlet_bc_info, thermal_dirichlet_bc_info]
+            initial_guess = [predicted_displacements, predicted_temperature_differences]
+            print(f"DirichletBCInfo: {time.time()-start1}")
+
+            start2 = time.time()
+            problem, sol_list, res_val, avg_stress = self.run_simulation_step(
+                self.problem, dirichlet_bc_info, initial_guess
+            )
+            print(f"Simulation: {time.time()-start2}")
+
+            if res_val <= 1:
+                self.problem = problem
+                self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
+                self.sol_list = [onp.array(sol_list[0]), onp.array(sol_list[1])]
+                for press in self.presses:
+                    press.update()
+                self.step += 1
+
+                self.sol_list[1][self.surface_inds] *= 0.98
+                self.sol_list[1][self.checks[0]] *= 0.97
+                self.set_temperature_field(self.sol_list[1])
+                #self.custom_thermal_dirichlet_bc_info[2][:] = self.sol_list[1]
+                self.problem.update_stress_strain(self.sol_list)
+                #self.problem.set_params(self.sol_list)
+
+                if save_path:
+                    save_sol(problem.fes[0],sol_list[0],save_path)
+                    save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
+                    save_sol(problem.fes[1],sol_list[1],save_path_temp)
+            else:
+                self.problem = temp_prob
+                self.sol_list = temp_sol_list
+                self.prev_sol_list = temp_prev_sol_list
+
+            self.res_vals.append(res_val)
+        except Exception as e:
+            print(e)
             self.problem = temp_prob
+            self.sol_list = temp_sol_list
+            self.prev_sol_list = temp_prev_sol_list
+            self.res_vals.append(10.)
 
-        self.res_vals.append(res_val)
 
     def run_simulation_step(self, problem, dirichlet_bc_info, initial_guess):
         problem.set_params(self.sol_list)
@@ -237,16 +251,39 @@ class ThermalMechanicalSim:
         self.prev_sol_list[1] = onp.copy(temperature_field)
         self.problem.set_params(self.sol_list)
 
-    def compute_press_traction_vectors(self):
-        traction_norm_vecs = []
-        for i,press in enumerate(self.presses):
-            cell_checks = onp.isin(self.problem.mesh.cells,self.press_points[i]).any(axis=1)
-            average_stress_tensor = self.problem.sigmas_old[cell_checks,...].mean(axis=(0,1))
-            
-            norm = onp.linalg.norm(press.displacement)
-            norm_vec = onp.array(press.displacement)/norm if not norm == 0 else onp.array([0,0,0])
+    def compute_nodal_areas(self, mesh_points):
+        cell_points = np.take(mesh_points,self.problem.fe_u.cells,axis=0)
+        face_points = np.take(cell_points,self.problem.fe_u.face_inds,axis=1)
+        
+        face_cps = np.cross(face_points[:,:,1,:]-face_points[:,:,0,:],
+                            face_points[:,:,2,:]-face_points[:,:,0,:])
+        face_areas = np.linalg.norm(face_cps,axis=-1)/2.
 
-            traction_vector = average_stress_tensor @ norm_vec
-            
-            traction_norm_vecs.append((traction_vector,norm_vec))
-        return traction_norm_vecs
+        face_inds = np.take(self.problem.fe_u.cells,self.problem.fe_u.face_inds,axis=1)
+        face_areas *= np.isin(face_inds,self.surface_inds).all(axis=-1)
+
+        nodal_areas = np.zeros(len(mesh_points))
+        nodal_areas = nodal_areas.at[face_inds].add(face_areas[:,:,None]/3.)
+
+        # print("TOTAL AREA")
+        # print(nodal_areas.sum())
+
+        return nodal_areas
+    
+    def compute_press_forces(self, mesh_points):
+        nodal_stresses = self.problem.compute_nodal_stresses()
+        nodal_areas = self.compute_nodal_areas(mesh_points)
+        press_forces = []
+        for i,press in enumerate(self.presses):
+            norm = onp.linalg.norm(press.displacement)
+            norm_vec = onp.array(press.displacement)/norm if not norm == 0. else onp.array([0.,0.,0.])
+
+            press_traction_vectors = (nodal_stresses*self.press_checks[i][:,None,None]) @ norm_vec
+            press_force = (onp.dot(press_traction_vectors,norm_vec)*nodal_areas).sum()
+
+            press_forces.append(press_force.item())
+        print("FORCES")
+        print(press_forces)
+        return press_forces
+
+        

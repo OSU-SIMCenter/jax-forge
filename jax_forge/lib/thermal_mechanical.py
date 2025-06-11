@@ -11,17 +11,19 @@ class ThermalMechanical(Problem):
         self.fe_u = self.fes[0]
         self.fe_T = self.fes[1]
 
+        self.S = 9.842519675 # unity/meters
+
         # Define parameters
-        self.T0 = 293.0  # ambient temperature
-        self.E = 120.e3
+        self.T0 = 293.0  # ambient temperature, K
+        self.E = 164.e3 / (self.S**2) # young's modulus, MPa
         self.nu = 0.3
         self.mu = self.E / (2.0 * (1.0 + self.nu))
         self.lmbda = self.E * self.nu / ((1 + self.nu) * (1 - 2 * self.nu))
-        rho = 2700.0  # density
-        alpha = 2.31e-5  # thermal expansion coefficient
+        rho = 8000. / (self.S**3) # density, kg/m^3
+        alpha = 17.5e-6  # thermal expansion coefficient, (m/m)/K
         self.kappa = alpha * (2 * self.mu + 3 * self.lmbda)
-        self.C = 910e-6 * rho  # specific heat per unit volume at constant strain
-        self.k = 237e-5  # thermal conductivity
+        self.C = 0.530e-3 * rho  # specific heat per unit volume at constant strain, MJ/kg-K
+        self.k = 30.e-6 / self.S # thermal conductivity, MW/m-K
 
         self.dt = 0.1
 
@@ -78,7 +80,7 @@ class ThermalMechanical(Problem):
 
         def sig0_temperature(T):
             T_abs = T + self.T0
-            sig0_temp = ((-10**(-6))*(T_abs)**3) + (0.0026*(T_abs)**2) - (2.0757*T_abs) + (704.81)
+            sig0_temp = (((-10**(-6))*(T_abs)**3) + (0.0026*(T_abs)**2) - (2.0757*T_abs) + (704.81)) / (self.S**2)
             return sig0_temp
 
         def stress_return_map(u_grad, sigma_old, epsilon_old):
@@ -190,22 +192,22 @@ class ThermalMechanical(Problem):
 
             # Handles the term 'kappa * T0 * tr((epsilon_crt-epsilon_old)/dt) * Q * dx'
             # (num_quads, vec, dim)
-            epsilon_old = jax.vmap(strain)(u_grads_old)
+            # epsilon_old = jax.vmap(strain)(u_grads_old)
             u_grads = np.sum(
                 cell_sol_u[None, :, :, None] * cell_shape_grads_u[:, :, None, :], axis=1
             )
-            epsilon = jax.vmap(strain)(u_grads)
+            # epsilon = jax.vmap(strain)(u_grads)
             # (num_quads,)
-            dtr_dt = np.trace((epsilon - epsilon_old) / dt, axis1=1, axis2=2)
+            # dtr_dt = np.trace((epsilon - epsilon_old) / dt, axis1=1, axis2=2)
             # (num_quads, 1) * (num_quads, num_nodes) * (num_quads, 1) 
             # -> (num_nodes,) -> (num_nodes, vec)
-            val2 = (
-                self.kappa
-                * self.T0
-                * np.sum(dtr_dt[:, None] * self.fe_T.shape_vals * cell_JxW_T[:, None], axis=0)[
-                    :, None
-                ]
-            )
+            # val2 = (
+            #     self.kappa
+            #     * self.T0
+            #     * np.sum(dtr_dt[:, None] * self.fe_T.shape_vals * cell_JxW_T[:, None], axis=0)[
+            #         :, None
+            #     ]
+            # )
 
             # Handles the term 'k * inner(grad(T_crt),grad(Q)) * dx'
             # (1, num_nodes, vec, 1) * (num_quads, num_nodes, 1, dim) 
@@ -241,10 +243,19 @@ class ThermalMechanical(Problem):
 
     def update_stress_strain(self, sol_list):
         u_grads = self.fe_u.sol_to_grad(sol_list[0])
+        T_vals = self.fe_T.convert_from_dof_to_quad(sol_list[1])
         vmap_strain, vmap_stress_rm, vmap_stress_rm_temp = self.stress_strain_fns() # , vmap_von_mises_strain, vmap_von_mises_stress, vmap_plastic_strain
-        
-        self.sigmas_old = vmap_stress_rm_temp(u_grads, self.sigmas_old, self.epsilons_old, self.internal_vars[1])
+
+        self.sigmas_old = vmap_stress_rm_temp(u_grads, self.sigmas_old, self.epsilons_old, T_vals)
         self.epsilons_old = vmap_strain(u_grads)
+
+        self.internal_vars = [
+            u_grads,
+            T_vals,
+            self.dt * np.ones(self.num_cells),
+            self.sigmas_old,
+            self.epsilons_old,
+        ]
 
         # self.von_mises_strains = vmap_von_mises_strain(self.epsilons_old)
         # self.plastic_strains = vmap_plastic_strain(self.von_mises_strains, T_array)
@@ -271,3 +282,14 @@ class ThermalMechanical(Problem):
         avg_sigma = sigma/vol
         return avg_sigma
     
+    def compute_nodal_stresses(self):
+        nodal_stresses = np.zeros((len(self.fe_u.mesh.points),3,3))
+        nodal_stresses = nodal_stresses.at[self.fe_u.mesh.cells].add(self.sigmas_old.mean(axis=1)[:,None,...])
+        nodal_stresses /= np.unique(self.fe_u.mesh.cells,return_counts=True)[1][:,None,None]
+        return nodal_stresses
+    
+    def compute_nodal_strains(self):
+        nodal_stresses = np.zeros((len(self.fe_u.mesh.points),3,3))
+        nodal_stresses = nodal_stresses.at[self.fe_u.mesh.cells].add(self.epsilons_old.mean(axis=1)[:,None,...])
+        nodal_stresses /= np.unique(self.fe_u.mesh.cells,return_counts=True)[1][:,None,None]
+        return nodal_stresses

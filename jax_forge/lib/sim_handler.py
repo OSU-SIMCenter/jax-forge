@@ -38,6 +38,8 @@ class SimulationHandler:
         self.mesh_temperature_field = mesh_temperature_field
         self.solver = solver
         self.wait = False
+        self.unity_result = None
+        self.temperature_result = None
         if mesh_data:
             self.wait = True
             self.__setup_jax()
@@ -198,9 +200,6 @@ class SimulationHandler:
         self.__setup_logging()
         self.__wait_for_setup()
 
-        self.unity_result = None
-        self.temperature_result = None
-
         min_step_size: float = 1e-5
         max_step_size: float = 0.05
         growth_factor: float = 1.5
@@ -208,7 +207,7 @@ class SimulationHandler:
         timeout: int = 60
 
         step_size = initial_step_size
-        time_scale = 15.0/0.05
+        time_scale = 40.0/0.05
         time_step = time_scale * step_size
 
         flattened_vertices = []
@@ -245,22 +244,29 @@ class SimulationHandler:
         i = 0
         covered_displacement = 0
         second_chance = False
+        err_count = 0
+        res_count = 0
         while time.time() - start_time < timeout:
-            print(f"STEP {i+1}")
             # base cases
+            if covered_displacement >= (force - 0.00001):
+                break
+            print(f"STEP {i+1}")
             if covered_displacement + step_size > force:
                 step_size = force - covered_displacement
                 time_step = time_scale * step_size
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)
                 if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
-            if covered_displacement >= (force - 0.00001):
-                break
             # simulation step
             # print(step_size)
             try:
+                print("HERE")
                 simulation.update()
+                err_count = 0
             except Exception as e:
+                if err_count > 9:
+                    break
+                err_count += 1
                 print(e)
                 step_size *= shrink_factor
                 time_step = time_scale * step_size
@@ -271,6 +277,9 @@ class SimulationHandler:
             # handle simulation results
             res_val = simulation.res_vals[-1]
             if res_val >= 1:
+                if res_count > 9:
+                    break
+                res_count += 1
                 print("SIMULATION BLEW UP")
                 # reduce step size
                 # print(f"RES_VAL: {res_val}")
@@ -279,7 +288,7 @@ class SimulationHandler:
                 if step_size < min_step_size:
                     if second_chance:
                         print("Step size too small, stopping simulation.")
-                        return {"Vertices": [-1.0], "Triangles": [-1], "Steps": [-1]}
+                        break
                     second_chance = True
                 # print(f"Reducing step size to {step_size}")
                 simulation.presses[0].update_displacement_magnitude(step_size)
@@ -291,6 +300,7 @@ class SimulationHandler:
             time_steps.append(time_step)                
             second_chance = False
             if res_val < 1 and step_size < max_step_size - 0.0001:
+                res_count = 0
                 step_size *= growth_factor
                 time_step = time_scale * step_size
                 # print(f"Increasing step size to {step_size}")
@@ -332,7 +342,6 @@ class SimulationHandler:
                 "Temperatures": temperature_fields,
                 "Times": time_steps,
             }
-            
         # start setting up next problem
         self.wait = True
         threading.Thread(target=self.__setup_jax, daemon=True).start()
@@ -352,11 +361,8 @@ class SimulationHandler:
         self.__setup_logging()
         self.__wait_for_setup()
 
-        self.unity_result = None
-        self.temperature_result = None
-
         min_step_size: float = 1e-5
-        max_step_size: float = 15.0
+        max_step_size: float = 10.0
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
         timeout: int = 30
@@ -385,15 +391,17 @@ class SimulationHandler:
         covered_displacement = 0
         second_chance = False
         cool_step = False
+        err_count = 0
+        res_count = 0
         while time.time() - start_time < timeout:
+            if covered_displacement >= (duration - 0.00001):
+                if cool_step: break
+                cool_step = True
             print(f"STEP {i+1}")
             # base cases
             if covered_displacement + step_size > duration:
                 step_size = duration - covered_displacement
                 simulation.update_timestep(step_size)
-            if covered_displacement >= (duration - 0.00001):
-                if cool_step: break
-                cool_step = True
             # simulation step
             # print(step_size)
             if not cool_step:
@@ -406,7 +414,11 @@ class SimulationHandler:
                 simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
             try:
                 simulation.update()
+                err_count = 0
             except Exception as e:
+                if err_count > 9:
+                    break
+                err_count += 1
                 print(e)
                 step_size *= shrink_factor
                 simulation.update_timestep(step_size)
@@ -414,6 +426,9 @@ class SimulationHandler:
             # handle simulation results
             res_val = simulation.res_vals[-1]
             if res_val >= 1:
+                if res_count > 9:
+                    break
+                res_count += 1
                 print("SIMULATION BLEW UP")
                 # reduce step size
                 # print(f"RES_VAL: {res_val}")
@@ -421,7 +436,7 @@ class SimulationHandler:
                 if step_size < min_step_size:
                     if second_chance:
                         print("Step size too small, stopping simulation.")
-                        return {"Vertices": [-1.0], "Triangles": [-1], "Steps": [-1]}
+                        break
                     second_chance = True
                 # print(f"Reducing step size to {step_size}")
                 simulation.update_timestep(step_size)
@@ -431,6 +446,7 @@ class SimulationHandler:
             time_steps.append(step_size)
             second_chance = False
             if res_val < 1 and step_size < max_step_size - 0.0001:
+                res_count = 0
                 step_size *= growth_factor
                 # print(f"Increasing step size to {step_size}")
                 # increase step size

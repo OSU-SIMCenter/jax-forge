@@ -22,7 +22,8 @@ class ThermalMechanicalSim:
         data_dir: "str|None",
         custom_plasticity_dirichlet_bc_info: "list|None",
         custom_thermal_dirichlet_bc_info: "list|None",
-        solver
+        solver,
+        cool_factor = 7.
     ):
         self.problem = problem
         self.presses = presses
@@ -44,6 +45,8 @@ class ThermalMechanicalSim:
         self.press_checks = [onp.array([]), onp.array([])]
 
         self.solver = solver
+
+        self.cool_factor = cool_factor
 
         self.checks = None
 
@@ -161,8 +164,8 @@ class ThermalMechanicalSim:
                 )
             )
             
-            self.sol_list[1][self.surface_inds] *= 0.97
-            self.sol_list[1][self.checks[0]] *= 0.95
+            self.sol_list[1][self.surface_inds] *= 0.98**(self.dt/self.cool_factor)
+            self.sol_list[1][self.checks[0]] *= 0.96**(self.dt/self.cool_factor)
             self.set_temperature_field(self.sol_list[1])
             #self.custom_thermal_dirichlet_bc_info[2][:] = self.sol_list[1]
 
@@ -191,8 +194,8 @@ class ThermalMechanicalSim:
                     press.update()
                 self.step += 1
 
-                self.sol_list[1][self.surface_inds] *= 0.98
-                self.sol_list[1][self.checks[0]] *= 0.97
+                self.sol_list[1][self.surface_inds] *= 0.99**(self.dt/self.cool_factor)
+                self.sol_list[1][self.checks[0]] *= 0.98**(self.dt/self.cool_factor)
                 self.set_temperature_field(self.sol_list[1])
                 #self.custom_thermal_dirichlet_bc_info[2][:] = self.sol_list[1]
                 self.problem.update_stress_strain(self.sol_list)
@@ -280,6 +283,10 @@ class ThermalMechanicalSim:
 
             press_traction_vectors = (nodal_stresses*self.press_checks[i][:,None,None]) @ norm_vec
             press_force = (onp.dot(press_traction_vectors,norm_vec)*nodal_areas).sum()
+
+            # print("PRESS AREA")
+            # print(self.press_checks[i].sum())
+            # print(nodal_areas[self.press_checks[i]].sum())
 
             press_forces.append(press_force.item())
         print("FORCES")

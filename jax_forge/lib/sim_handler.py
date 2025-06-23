@@ -210,6 +210,7 @@ class SimulationHandler:
             step_size = min(initial_step_size, max_step_size, force)
         else:
             step_size = min(max_step_size, force)
+        time_scale = 10.0/force
         time_step = time_scale * step_size
 
         flattened_vertices = []
@@ -232,6 +233,7 @@ class SimulationHandler:
                 self.get_custom_plasticity_dirichlet_bc_info(),
                 self.get_custom_thermal_dirichlet_bc_info(),
                 self.solver,
+                cool_factor=3.
             )
             simulation.update_timestep(time_step)
             simulation.custom_thermal_dirichlet_bc_info = None
@@ -365,7 +367,7 @@ class SimulationHandler:
         self.__wait_for_setup()
 
         min_step_size: float = 1e-5
-        max_step_size: float = 10.0
+        max_step_size: float = 13.4
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
         timeout: int = 30
@@ -415,7 +417,7 @@ class SimulationHandler:
                 simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info(translated_bounds,heating_temp)
                 simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
             else:
-                simulation.update_timestep(max_step_size/3.)
+                simulation.update_timestep(max_step_size)
                 simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info()
                 simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
             try:

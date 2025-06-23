@@ -3,6 +3,11 @@ import jax.numpy as np
 
 from jax_forge.jax_fem.problem import Problem
 
+yield_stress_temps =    np.array([20,   200,    300,    400,    500,    600,    700,    750,    800,    900,    1000])-20.
+yield_stress_reducs =   np.array([1.,   0.89,   0.83,   0.76,   0.65,   0.45,   0.2,    0.13,   0.09,   0.06,   0.04])
+
+modulus_temps =     np.array([20,   200,    300,    400,    500,    600,    700,    800,    900,    1000])-20.
+modulus_reducs =    np.array([1.,   0.95,   0.9,    0.83,   0.72,   0.57,   0.42,   0.28,   0.15,   0.06])
 
 # Define the coupling problems.
 class ThermalMechanical(Problem):
@@ -15,13 +20,14 @@ class ThermalMechanical(Problem):
 
         # Define parameters
         self.T0 = 293.0  # ambient temperature, K
-        self.E = 164.e3 / (self.S**2) # young's modulus, MPa
+        self.E = 193.e3 / (self.S**2) # young's modulus, MPa
+        self.sig0 = 290. / (self.S**2)
         self.nu = 0.3
-        self.mu = self.E / (2.0 * (1.0 + self.nu))
-        self.lmbda = self.E * self.nu / ((1 + self.nu) * (1 - 2 * self.nu))
+        #self.mu = self.E / (2.0 * (1.0 + self.nu))
+        #self.lmbda = self.E * self.nu / ((1 + self.nu) * (1 - 2 * self.nu))
         rho = 8000. / (self.S**3) # density, kg/m^3
         alpha = 17.5e-6  # thermal expansion coefficient, (m/m)/K
-        self.kappa = alpha * (2 * self.mu + 3 * self.lmbda)
+        #self.kappa = alpha * (2 * self.mu + 3 * self.lmbda)
         self.C = 0.530e-3 * rho  # specific heat per unit volume at constant strain, MJ/kg-K
         self.k = 30.e-6 / self.S # thermal conductivity, MW/m-K
 
@@ -70,40 +76,42 @@ class ThermalMechanical(Problem):
             epsilon = 0.5*(u_grad + u_grad.T)
             return epsilon
 
-        def stress(epsilon):
-            # E = 165.e3
-            # nu = 0.3
-            # mu = self.E/(2.*(1. + self.nu))
-            lmbda = self.E*self.nu/((1+self.nu)*(1-2*self.nu))
-            sigma = lmbda*np.trace(epsilon)*np.eye(self.dim) + 2*self.mu*epsilon
+        def stress(epsilon, T_cell):
+            E = modulus_temp(T_cell)
+            nu = self.nu
+            mu = E / (2. * (1. + nu))
+            lmbda = E * nu / ((1 + nu) * (1 - 2 * nu))
+            sigma = lmbda*np.trace(epsilon)*np.eye(self.dim) + 2*mu*epsilon
             return sigma
-
-        def sig0_temperature(T):
-            T_abs = T + self.T0
-            sig0_temp = (((-10**(-6))*(T_abs)**3) + (0.0026*(T_abs)**2) - (2.0757*T_abs) + (704.81)) / (self.S**2)
-            return sig0_temp
+        
+        def modulus_temp(T):
+            return np.interp(T,modulus_temps,modulus_reducs)*self.E
+        
+        def yield_stress_temp(T):
+            return np.interp(T,yield_stress_temps,yield_stress_reducs)*self.sig0
 
         def stress_return_map(u_grad, sigma_old, epsilon_old):
-            sig0 = 250.
-            epsilon_crt = strain(u_grad)
-            epsilon_inc = epsilon_crt - epsilon_old
-            sigma_trial = stress(epsilon_inc) + sigma_old
-            s_dev = sigma_trial - 1./self.dim*np.trace(sigma_trial)*np.eye(self.dim)
-            s_norm = safe_sqrt(3./2.*np.sum(s_dev*s_dev))
-            f_yield = s_norm - sig0
-            f_yield_plus = np.where(f_yield > 0., f_yield, 0.)
-            sigma = sigma_trial - safe_divide(f_yield_plus*s_dev, s_norm)
-            return sigma
+            # sig0 = 250.
+            # epsilon_crt = strain(u_grad)
+            # epsilon_inc = epsilon_crt - epsilon_old
+            # sigma_trial = stress(epsilon_inc) + sigma_old
+            # s_dev = sigma_trial - 1./self.dim*np.trace(sigma_trial)*np.eye(self.dim)
+            # s_norm = safe_sqrt(3./2.*np.sum(s_dev*s_dev))
+            # f_yield = s_norm - sig0
+            # f_yield_plus = np.where(f_yield > 0., f_yield, 0.)
+            # sigma = sigma_trial - safe_divide(f_yield_plus*s_dev, s_norm)
+            # return sigma
+            pass
 
         def stress_return_map_temp(u_grad, sigma_old, epsilon_old, T_cell):
             # Assume T_cells and strain_rate are defined in the scope
             # sig0 = 250.
             epsilon_crt = strain(u_grad)
             epsilon_inc = epsilon_crt - epsilon_old
-            sigma_trial = stress(epsilon_inc) + sigma_old
+            sigma_trial = stress(epsilon_inc,T_cell) + sigma_old
             s_dev = sigma_trial - 1./self.dim*np.trace(sigma_trial)*np.eye(self.dim)
             s_norm = safe_sqrt(3./2.*np.sum(s_dev*s_dev))
-            sig0 = sig0_temperature(T_cell)  # Calculate sig0 for each cell
+            sig0 = yield_stress_temp(T_cell)  # Calculate sig0 for each cell
             f_yield = s_norm - sig0
             f_yield_plus = np.where(f_yield > 0., f_yield, 0.)
             sigma = sigma_trial - safe_divide(f_yield_plus*s_dev, s_norm)

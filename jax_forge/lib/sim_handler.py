@@ -194,30 +194,33 @@ class SimulationHandler:
         force: float,
         quaternion: "list[float]",
         translation_vector: "list[float]",
-        initial_step_size: float = 0.03,
+        initial_step_size: float = None,
     ) -> MeshContainer:
         # --------------------------SETUP--------------------------
         self.__setup_logging()
         self.__wait_for_setup()
 
         min_step_size: float = 1e-5
-        max_step_size: float = 0.05
+        max_step_size: float = 0.02
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
         timeout: int = 60
 
-        step_size = initial_step_size
-        time_scale = 40.0/0.05
+        if initial_step_size:
+            step_size = min(initial_step_size, max_step_size, force)
+        else:
+            step_size = min(max_step_size, force)
         time_step = time_scale * step_size
 
         flattened_vertices = []
         displacements = []
         temperature_fields = []
         time_steps = []
+        press_forces = []
 
         presses = [
-            Press(self.mesh, translation_vector, quaternion, force, self.press_info),
-            Press(self.mesh, translation_vector, quaternion, -force, self.press_info),
+            Press(self.mesh, translation_vector, quaternion, step_size, self.press_info),
+            Press(self.mesh, translation_vector, quaternion, -step_size, self.press_info),
         ]
 
         if isinstance(self.problem, ThermalMechanical):
@@ -228,7 +231,7 @@ class SimulationHandler:
                 self.data_dir,
                 self.get_custom_plasticity_dirichlet_bc_info(),
                 self.get_custom_thermal_dirichlet_bc_info(),
-                self.solver
+                self.solver,
             )
             simulation.update_timestep(time_step)
             simulation.custom_thermal_dirichlet_bc_info = None
@@ -260,7 +263,6 @@ class SimulationHandler:
             # simulation step
             # print(step_size)
             try:
-                print("HERE")
                 simulation.update()
                 err_count = 0
             except Exception as e:
@@ -299,15 +301,16 @@ class SimulationHandler:
             displacements.append(step_size)
             time_steps.append(time_step)                
             second_chance = False
-            if res_val < 1 and step_size < max_step_size - 0.0001:
+            if res_val < 1:
                 res_count = 0
-                step_size *= growth_factor
-                time_step = time_scale * step_size
-                # print(f"Increasing step size to {step_size}")
-                # increase step size
-                simulation.presses[0].update_displacement_magnitude(step_size)
-                simulation.presses[1].update_displacement_magnitude(step_size)
-                if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
+                if step_size < max_step_size - 0.0001:
+                    step_size *= growth_factor
+                    time_step = time_scale * step_size
+                    # print(f"Increasing step size to {step_size}")
+                    # increase step size
+                    simulation.presses[0].update_displacement_magnitude(step_size)
+                    simulation.presses[1].update_displacement_magnitude(step_size)
+                    if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
 
             # update mesh
             self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]
@@ -353,7 +356,7 @@ class SimulationHandler:
         duration: float,
         quaternion: "list[float]",
         translation_vector: "list[float]",
-        initial_step_size: float = 10.0,
+        initial_step_size: float = None,
         heating_bounds: "list[float]" = [],
         heating_power: float = 0
     ) -> MeshContainer:
@@ -367,7 +370,10 @@ class SimulationHandler:
         shrink_factor: float = 0.5
         timeout: int = 30
 
-        step_size = initial_step_size
+        if initial_step_size:
+            step_size = min(initial_step_size, max_step_size, duration)
+        else:
+            step_size = min(max_step_size, duration)
 
         flattened_vertices = []
         displacements = []
@@ -445,12 +451,13 @@ class SimulationHandler:
             displacements.append(0)
             time_steps.append(step_size)
             second_chance = False
-            if res_val < 1 and step_size < max_step_size - 0.0001:
+            if res_val < 1:
                 res_count = 0
-                step_size *= growth_factor
-                # print(f"Increasing step size to {step_size}")
-                # increase step size
-                simulation.update_timestep(step_size)
+                if step_size < max_step_size - 0.0001:
+                    step_size *= growth_factor
+                    # print(f"Increasing step size to {step_size}")
+                    # increase step size
+                    simulation.update_timestep(step_size)
 
             # update mesh
             self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]

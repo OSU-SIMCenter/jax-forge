@@ -217,7 +217,7 @@ class SimulationHandler:
         displacements = []
         temperature_fields = []
         time_steps = []
-        press_forces = []
+        press_force = 0.
 
         presses = [
             Press(self.mesh, translation_vector, quaternion, step_size, self.press_info),
@@ -248,6 +248,7 @@ class SimulationHandler:
         start_time = time.time()
         i = 0
         covered_displacement = 0
+        succeeded = False
         second_chance = False
         err_count = 0
         res_count = 0
@@ -265,7 +266,7 @@ class SimulationHandler:
             # simulation step
             # print(step_size)
             try:
-                simulation.update()
+                res_val = simulation.update()
                 err_count = 0
             except Exception as e:
                 if err_count > 9:
@@ -279,12 +280,23 @@ class SimulationHandler:
                 if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
                 continue
             # handle simulation results
-            res_val = simulation.res_vals[-1]
             if res_val >= 1:
+                print("SIMULATION BLEW UP")
                 if res_count > 9:
                     break
                 res_count += 1
-                print("SIMULATION BLEW UP")
+                shrink = True
+            else:
+                press_force = abs(sum(simulation.press_forces)/len(simulation.press_forces))
+                if press_force > 0.2:
+                    print("MAX FORCE EXCEEDED")
+                    if succeeded:
+                        print("COVERED")
+                        print(covered_displacement)
+                        break
+                    shrink = True
+                else: shrink = False
+            if shrink:
                 # reduce step size
                 # print(f"RES_VAL: {res_val}")
                 step_size *= shrink_factor
@@ -294,14 +306,17 @@ class SimulationHandler:
                         print("Step size too small, stopping simulation.")
                         break
                     second_chance = True
-                # print(f"Reducing step size to {step_size}")
+                print(f"Reducing step size to {step_size}")
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)
                 if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
                 continue
             covered_displacement += step_size
+            print("COVERED")
+            print(covered_displacement)
             displacements.append(step_size)
-            time_steps.append(time_step)                
+            time_steps.append(time_step)
+            succeeded = True
             second_chance = False
             res_count = 0
             if step_size < max_step_size - 0.0001:
@@ -335,7 +350,7 @@ class SimulationHandler:
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
             "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
-            "Pressure": 33, # my stand in pressure value goes from 0 to 100
+            "Pressure": max(min(100*abs(sum(press_force)/len(press_force))/0.2,100.),0.), # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
             "StressField": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
             "AverageStress": displacements,
@@ -420,7 +435,7 @@ class SimulationHandler:
                 simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info()
                 simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
             try:
-                simulation.update()
+                res_val = simulation.update()
                 err_count = 0
             except Exception as e:
                 if err_count > 9:
@@ -431,7 +446,6 @@ class SimulationHandler:
                 simulation.update_timestep(step_size)
                 continue
             # handle simulation results
-            res_val = simulation.res_vals[-1]
             if res_val >= 1:
                 if res_count > 9:
                     break

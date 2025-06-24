@@ -29,7 +29,6 @@ class ThermalMechanicalSim:
         self.presses = presses
         self.surface_inds = onp.unique(mesh.extract_faces().flatten())
         self.data_dir = data_dir
-        self.res_vals = []
         self.dt = 0.1
         self.step = 0
         self.custom_plasticity_dirichlet_bc_info = custom_plasticity_dirichlet_bc_info
@@ -46,6 +45,7 @@ class ThermalMechanicalSim:
         self.checks = None
         self.cool_factor = cool_factor
 
+        self.press_forces = []
 
     def get_plasticity_dirichlet_bc_info_and_predicted_displacements(
         self, custom_plasticity_dirichlet_bc_info=None
@@ -179,38 +179,42 @@ class ThermalMechanicalSim:
             )
             print(f"Simulation: {time.time()-tstart}")
 
-            if res_val <= 1:
+            if res_val < 1:
                 self.problem = problem
                 self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
                 self.sol_list = [onp.array(sol_list[0]), onp.array(sol_list[1])]
-                for press in self.presses:
-                    press.update()
-                self.step += 1
-
                 self.sol_list[1][self.surface_inds] *= 0.99**(self.dt/self.cool_factor)
                 self.sol_list[1][self.checks[0]] *= 0.98**(self.dt/self.cool_factor)
                 self.set_temperature_field(self.sol_list[1])
-                #self.custom_thermal_dirichlet_bc_info[2][:] = self.sol_list[1]
                 self.problem.update_stress_strain(self.sol_list)
-                #self.problem.set_params(self.sol_list)
-
-                if save_path:
-                    save_sol(problem.fes[0],sol_list[0],save_path)
-                    save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
-                    save_sol(problem.fes[1],sol_list[1],save_path_temp)
+                if len(self.presses) > 0:
+                    self.press_forces = self.compute_press_forces(self.problem.mesh[0].points + self.sol_list[0])
+                    enough_force = abs(sum(self.press_forces)/len(self.press_forces)) <= 0.2
+                else:
+                    enough_force = True
+                if enough_force:
+                    for press in self.presses:
+                        press.update()
+                    if save_path:
+                        save_sol(problem.fes[0],sol_list[0],save_path)
+                        save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
+                        save_sol(problem.fes[1],sol_list[1],save_path_temp)
+                    self.step += 1
+                else:
+                    self.problem = temp_prob
+                    self.sol_list = temp_sol_list
+                    self.prev_sol_list = temp_prev_sol_list
             else:
                 self.problem = temp_prob
                 self.sol_list = temp_sol_list
                 self.prev_sol_list = temp_prev_sol_list
-
-            self.res_vals.append(res_val)
+            return res_val
         except Exception as e:
             print(e)
             self.problem = temp_prob
             self.sol_list = temp_sol_list
             self.prev_sol_list = temp_prev_sol_list
-            self.res_vals.append(10.)
-
+            return 10.
 
     def run_simulation_step(self, problem, dirichlet_bc_info, initial_guess):
         problem.set_params(self.sol_list)

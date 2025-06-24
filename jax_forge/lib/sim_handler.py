@@ -90,7 +90,7 @@ class SimulationHandler:
         self.problem.fe_u.update_Dirichlet_boundary_conditions(get_dirichlet_bc_info(points,pbcs[0],pbcs[2],pbcs[1]))
         self.problem.fe_T.update_Dirichlet_boundary_conditions(get_dirichlet_bc_info(points,tbcs[0],tbcs[2],tbcs[1]))
         _,_ = self.solver(self.problem,solver_options)
-        print("DONE WITH INITIAL STEP/PRECOMPILATION")
+        print("DONE WITH PRECOMPILATION")
         self.wait = False
 
     def __wait_for_setup(self):
@@ -200,8 +200,7 @@ class SimulationHandler:
         self.__setup_logging()
         self.__wait_for_setup()
 
-        min_step_size: float = 1e-5
-        max_step_size: float = 0.02
+        max_step_size: float = 0.03
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
         timeout: int = 60
@@ -210,7 +209,8 @@ class SimulationHandler:
             step_size = min(initial_step_size, max_step_size, force)
         else:
             step_size = min(max_step_size, force)
-        time_scale = 10.0/force
+        min_step_size = step_size*(shrink_factor**3.1)
+        time_scale = 15.0/force
         time_step = time_scale * step_size
 
         flattened_vertices = []
@@ -303,16 +303,15 @@ class SimulationHandler:
             displacements.append(step_size)
             time_steps.append(time_step)                
             second_chance = False
-            if res_val < 1:
-                res_count = 0
-                if step_size < max_step_size - 0.0001:
-                    step_size *= growth_factor
-                    time_step = time_scale * step_size
-                    # print(f"Increasing step size to {step_size}")
-                    # increase step size
-                    simulation.presses[0].update_displacement_magnitude(step_size)
-                    simulation.presses[1].update_displacement_magnitude(step_size)
-                    if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
+            res_count = 0
+            if step_size < max_step_size - 0.0001:
+                step_size *= growth_factor
+                time_step = time_scale * step_size
+                # print(f"Increasing step size to {step_size}")
+                # increase step size
+                simulation.presses[0].update_displacement_magnitude(step_size)
+                simulation.presses[1].update_displacement_magnitude(step_size)
+                if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
 
             # update mesh
             self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]
@@ -366,7 +365,6 @@ class SimulationHandler:
         self.__setup_logging()
         self.__wait_for_setup()
 
-        min_step_size: float = 1e-5
         max_step_size: float = 13.4
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
@@ -376,6 +374,7 @@ class SimulationHandler:
             step_size = min(initial_step_size, max_step_size, duration)
         else:
             step_size = min(max_step_size, duration)
+        min_step_size = step_size*(shrink_factor**3.1)
 
         flattened_vertices = []
         displacements = []
@@ -453,13 +452,12 @@ class SimulationHandler:
             displacements.append(0)
             time_steps.append(step_size)
             second_chance = False
-            if res_val < 1:
-                res_count = 0
-                if step_size < max_step_size - 0.0001:
-                    step_size *= growth_factor
-                    # print(f"Increasing step size to {step_size}")
-                    # increase step size
-                    simulation.update_timestep(step_size)
+            res_count = 0
+            if step_size < max_step_size - 0.0001:
+                step_size *= growth_factor
+                # print(f"Increasing step size to {step_size}")
+                # increase step size
+                simulation.update_timestep(step_size)
 
             # update mesh
             self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]
@@ -481,7 +479,7 @@ class SimulationHandler:
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
             "Temperatures": surface_temperature_field,
-            "Pressure": 33, # my stand in pressure value goes from 0 to 100
+            "Pressure": 0., # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
             "StressField": surface_temperature_field,
             "AverageStress": displacements,

@@ -30,25 +30,22 @@ class ThermalMechanicalSim:
         self.surface_inds = onp.unique(mesh.extract_faces().flatten())
         self.data_dir = data_dir
         self.res_vals = []
-        # self.avg_stresses = []
         self.dt = 0.1
         self.step = 0
         self.custom_plasticity_dirichlet_bc_info = custom_plasticity_dirichlet_bc_info
         self.custom_thermal_dirichlet_bc_info = custom_thermal_dirichlet_bc_info
         self.sol_list = [
             onp.zeros((len(problem.mesh[0].points), problem.vec[0])),
-            self.custom_thermal_dirichlet_bc_info[2][0], #onp.zeros((len(problem.mesh[1].points), problem.vec[1])),
+            self.custom_thermal_dirichlet_bc_info[2][0],
         ]
         self.problem.set_params(self.sol_list)
         self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
 
-        self.press_checks = [onp.array([]), onp.array([])]
-
         self.solver = solver
-
+        self.press_checks = [onp.array([]), onp.array([])]
+        self.checks = None
         self.cool_factor = cool_factor
 
-        self.checks = None
 
     def get_plasticity_dirichlet_bc_info_and_predicted_displacements(
         self, custom_plasticity_dirichlet_bc_info=None
@@ -155,8 +152,6 @@ class ThermalMechanicalSim:
         temp_prev_sol_list = copy.deepcopy(self.prev_sol_list)
         
         try:
-            start1 = time.time()
-
             if not custom_plasticity_dirichlet_bc_info: custom_plasticity_dirichlet_bc_info = self.custom_plasticity_dirichlet_bc_info
             plasticity_dirichlet_bc_info, predicted_displacements = (
                 self.get_plasticity_dirichlet_bc_info_and_predicted_displacements(
@@ -167,7 +162,6 @@ class ThermalMechanicalSim:
             self.sol_list[1][self.surface_inds] *= 0.98**(self.dt/self.cool_factor)
             self.sol_list[1][self.checks[0]] *= 0.96**(self.dt/self.cool_factor)
             self.set_temperature_field(self.sol_list[1])
-            #self.custom_thermal_dirichlet_bc_info[2][:] = self.sol_list[1]
 
             if not custom_thermal_dirichlet_bc_info: custom_thermal_dirichlet_bc_info = self.custom_thermal_dirichlet_bc_info
             thermal_dirichlet_bc_info, predicted_temperature_differences = (
@@ -178,13 +172,12 @@ class ThermalMechanicalSim:
 
             dirichlet_bc_info = [plasticity_dirichlet_bc_info, thermal_dirichlet_bc_info]
             initial_guess = [predicted_displacements, predicted_temperature_differences]
-            print(f"DirichletBCInfo: {time.time()-start1}")
 
-            start2 = time.time()
+            tstart = time.time()
             problem, sol_list, res_val, avg_stress = self.run_simulation_step(
                 self.problem, dirichlet_bc_info, initial_guess
             )
-            print(f"Simulation: {time.time()-start2}")
+            print(f"Simulation: {time.time()-tstart}")
 
             if res_val <= 1:
                 self.problem = problem
@@ -239,10 +232,6 @@ class ThermalMechanicalSim:
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = self.solver(problem, solver_options)
-        # problem.update_stress_strain(sol_list)
-        # problem.set_params(sol_list)
-        # print("TEMPERATURES")
-        # print(sol_list[1][...,0])
         return problem, sol_list, res_val, None
     
     def update_timestep(self, dt):
@@ -268,9 +257,6 @@ class ThermalMechanicalSim:
         nodal_areas = np.zeros(len(mesh_points))
         nodal_areas = nodal_areas.at[face_inds].add(face_areas[:,:,None]/3.)
 
-        # print("TOTAL AREA")
-        # print(nodal_areas.sum())
-
         return nodal_areas
     
     def compute_press_forces(self, mesh_points):
@@ -284,13 +270,10 @@ class ThermalMechanicalSim:
             press_traction_vectors = (nodal_stresses*self.press_checks[i][:,None,None]) @ norm_vec
             press_force = (onp.dot(press_traction_vectors,norm_vec)*nodal_areas).sum()
 
-            # print("PRESS AREA")
-            # print(self.press_checks[i].sum())
-            # print(nodal_areas[self.press_checks[i]].sum())
-
             press_forces.append(press_force.item())
         print("FORCES")
         print(press_forces)
+        print(abs(sum(press_forces)/len(press_forces)))
         return press_forces
 
         

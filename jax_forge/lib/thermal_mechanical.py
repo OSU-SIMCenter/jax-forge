@@ -4,10 +4,10 @@ import jax.numpy as np
 from jax_forge.jax_fem.problem import Problem
 
 yield_stress_temps =    np.array([20,   200,    300,    400,    500,    600,    700,    750,    800,    900,    1000])-20.
-yield_stress_reducs =   np.array([1.,   0.89,   0.83,   0.76,   0.65,   0.45,   0.2,    0.13,   0.09,   0.06,   0.04])
+yield_stress_reducs =   np.array([1.,   0.89,   0.83,   0.76,   0.65,   0.45,   0.2,    0.13,   0.09,   0.05,   0.03])
 
 modulus_temps =     np.array([20,   200,    300,    400,    500,    600,    700,    800,    900,    1000])-20.
-modulus_reducs =    np.array([1.,   0.95,   0.9,    0.83,   0.72,   0.57,   0.42,   0.28,   0.15,   0.06])
+modulus_reducs =    np.array([1.,   0.95,   0.9,    0.83,   0.72,   0.57,   0.42,   0.28,   0.14,   0.05])
 
 # Define the coupling problems.
 class ThermalMechanical(Problem):

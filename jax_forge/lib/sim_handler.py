@@ -226,6 +226,7 @@ class SimulationHandler:
         temperature_fields = []
         time_steps = []
         press_force = 0.
+        max_press_force = 0.
 
         if isinstance(self.problem, ThermalMechanical):
             simulation = ThermalMechanicalSim(
@@ -294,6 +295,7 @@ class SimulationHandler:
                 shrink = True
             else:
                 press_force = abs(sum(simulation.press_forces)/len(simulation.press_forces))
+                max_press_force = max(max_press_force,press_force)
                 if press_force > 0.2:
                     print("MAX FORCE EXCEEDED")
                     if succeeded: break
@@ -315,8 +317,6 @@ class SimulationHandler:
                 if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
                 continue
             covered_displacement += step_size
-            print("COVERED")
-            print(covered_displacement)
             displacements.append(step_size)
             time_steps.append(time_step)
             succeeded = True
@@ -345,6 +345,7 @@ class SimulationHandler:
         if step_size < min_step_size: print("Step size too small")
         print("COVERED")
         print(covered_displacement)
+        print()
 
         if isinstance(self.problem, ThermalMechanical):
             surface_inds = onp.unique(self.mesh.extract_faces().flatten())
@@ -357,7 +358,7 @@ class SimulationHandler:
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
             "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
-            "Pressure": max(min(100*press_force/0.2,100.),0.), # my stand in pressure value goes from 0 to 100
+            "Pressure": max(min(100*max_press_force/0.2,100.),0.), # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
             "StressField": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
             "AverageStress": displacements,

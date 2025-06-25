@@ -200,7 +200,15 @@ class SimulationHandler:
         self.__setup_logging()
         self.__wait_for_setup()
 
-        max_step_size: float = 0.03
+        presses = [
+            Press(self.mesh, translation_vector, quaternion, force, self.press_info),
+            Press(self.mesh, translation_vector, quaternion, -force, self.press_info),
+        ]
+
+        mesh_width = onp.linalg.norm(presses[0].points[0]-presses[1].points[0])
+        force = mesh_width*force/2.
+
+        max_step_size: float = mesh_width*0.025
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
         timeout: int = 60
@@ -209,7 +217,7 @@ class SimulationHandler:
             step_size = min(initial_step_size, max_step_size, force)
         else:
             step_size = min(max_step_size, force)
-        min_step_size = step_size*(shrink_factor**3.1)
+        min_step_size = max(step_size*(shrink_factor**2.1),mesh_width*0.00025)
         time_scale = 15.0/force
         time_step = time_scale * step_size
 
@@ -218,11 +226,6 @@ class SimulationHandler:
         temperature_fields = []
         time_steps = []
         press_force = 0.
-
-        presses = [
-            Press(self.mesh, translation_vector, quaternion, step_size, self.press_info),
-            Press(self.mesh, translation_vector, quaternion, -step_size, self.press_info),
-        ]
 
         if isinstance(self.problem, ThermalMechanical):
             simulation = ThermalMechanicalSim(
@@ -233,7 +236,7 @@ class SimulationHandler:
                 self.get_custom_plasticity_dirichlet_bc_info(),
                 self.get_custom_thermal_dirichlet_bc_info(),
                 self.solver,
-                cool_factor=3.
+                cool_factor=5.7
             )
             simulation.update_timestep(time_step)
             simulation.custom_thermal_dirichlet_bc_info = None
@@ -244,17 +247,20 @@ class SimulationHandler:
                 self.data_dir,
                 self.get_custom_plasticity_dirichlet_bc_info(),
             )
+        simulation.presses[0].update_displacement_magnitude(step_size)
+        simulation.presses[1].update_displacement_magnitude(step_size)
         # --------------------------SIMULATION--------------------------
         start_time = time.time()
         i = 0
         covered_displacement = 0
+        exceeded = False
         succeeded = False
         second_chance = False
         err_count = 0
         res_count = 0
         while time.time() - start_time < timeout:
             # base cases
-            if covered_displacement >= (force - 0.00001):
+            if covered_displacement >= (force - 0.00001) or step_size < min_step_size or (succeeded and exceeded):
                 break
             print(f"STEP {i+1}")
             if covered_displacement + step_size > force:
@@ -290,10 +296,8 @@ class SimulationHandler:
                 press_force = abs(sum(simulation.press_forces)/len(simulation.press_forces))
                 if press_force > 0.2:
                     print("MAX FORCE EXCEEDED")
-                    if succeeded:
-                        print("COVERED")
-                        print(covered_displacement)
-                        break
+                    if succeeded: break
+                    exceeded = True
                     shrink = True
                 else: shrink = False
             if shrink:
@@ -302,10 +306,9 @@ class SimulationHandler:
                 step_size *= shrink_factor
                 time_step = time_scale * step_size
                 if step_size < min_step_size:
-                    if second_chance:
-                        print("Step size too small, stopping simulation.")
-                        break
                     second_chance = True
+                    if second_chance:
+                        break
                 print(f"Reducing step size to {step_size}")
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)
@@ -339,6 +342,10 @@ class SimulationHandler:
                 temperature_fields.extend(((simulation.sol_list[1]+self.problem.T0).reshape(-1)).tolist())
             i += 1
 
+        if step_size < min_step_size: print("Step size too small")
+        print("COVERED")
+        print(covered_displacement)
+
         if isinstance(self.problem, ThermalMechanical):
             surface_inds = onp.unique(self.mesh.extract_faces().flatten())
             current_temperature_field = ((simulation.sol_list[1]+self.problem.T0).reshape(-1))
@@ -350,7 +357,7 @@ class SimulationHandler:
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
             "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
-            "Pressure": max(min(100*abs(sum(press_force)/len(press_force))/0.2,100.),0.), # my stand in pressure value goes from 0 to 100
+            "Pressure": max(min(100*press_force/0.2,100.),0.), # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
             "StressField": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
             "AverageStress": displacements,
@@ -389,7 +396,7 @@ class SimulationHandler:
             step_size = min(initial_step_size, max_step_size, duration)
         else:
             step_size = min(max_step_size, duration)
-        min_step_size = step_size*(shrink_factor**3.1)
+        min_step_size = step_size*(shrink_factor**2.1)
 
         flattened_vertices = []
         displacements = []

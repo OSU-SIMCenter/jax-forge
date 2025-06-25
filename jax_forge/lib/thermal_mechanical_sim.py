@@ -150,7 +150,7 @@ class ThermalMechanicalSim:
         temp_prob = copy.deepcopy(self.problem)
         temp_sol_list = copy.deepcopy(self.sol_list)
         temp_prev_sol_list = copy.deepcopy(self.prev_sol_list)
-        
+
         try:
             if not custom_plasticity_dirichlet_bc_info: custom_plasticity_dirichlet_bc_info = self.custom_plasticity_dirichlet_bc_info
             plasticity_dirichlet_bc_info, predicted_displacements = (
@@ -160,7 +160,7 @@ class ThermalMechanicalSim:
             )
             
             self.sol_list[1][self.surface_inds] *= 0.98**(self.dt/self.cool_factor)
-            self.sol_list[1][self.checks[0]] *= 0.96**(self.dt/self.cool_factor)
+            self.sol_list[1][self.checks[0]] *= 0.97**(self.dt/self.cool_factor)
             self.set_temperature_field(self.sol_list[1])
 
             if not custom_thermal_dirichlet_bc_info: custom_thermal_dirichlet_bc_info = self.custom_thermal_dirichlet_bc_info
@@ -184,7 +184,7 @@ class ThermalMechanicalSim:
                 self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
                 self.sol_list = [onp.array(sol_list[0]), onp.array(sol_list[1])]
                 self.sol_list[1][self.surface_inds] *= 0.99**(self.dt/self.cool_factor)
-                self.sol_list[1][self.checks[0]] *= 0.98**(self.dt/self.cool_factor)
+                self.sol_list[1][self.checks[0]] *= 0.985**(self.dt/self.cool_factor)
                 self.set_temperature_field(self.sol_list[1])
                 self.problem.update_stress_strain(self.sol_list)
                 if len(self.presses) > 0:

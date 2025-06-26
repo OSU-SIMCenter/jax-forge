@@ -166,7 +166,7 @@ class DBMS:
             # Populate press_info table with default press tools
             default_presses = [
                 (0, "Big Hammer Y", 1.0, 1.0, "[0,1,0]"),
-                (1, "Small Hammer Y", 0.5, 1.0, "[0,1,0]"),
+                (1, "Small Hammer Y", 0.4, 1.0, "[0,1,0]"),
                 (2, "XL Hammer Y", 1.0, 3.0, "[0,1,0]")
             ]
         

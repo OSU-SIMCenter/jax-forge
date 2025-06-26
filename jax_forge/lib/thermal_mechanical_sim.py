@@ -220,19 +220,19 @@ class ThermalMechanicalSim:
         problem.set_params(self.sol_list)
         problem.fes[0].update_Dirichlet_boundary_conditions(dirichlet_bc_info[0])
         problem.fes[1].update_Dirichlet_boundary_conditions(dirichlet_bc_info[1])
-        solver_options = {
-            'petsc_solver': {
-                'ksp_type': 'gmres',
-                'pc_type': 'eisenstat',    # Eisenstat preconditioner - cheaper than full ILU
-                'ksp_gmres_restart': 30,   # Smaller restart value for memory efficiency
-                'ksp_rtol': 1e-4,
-                'ksp_max_it': 1000,
-                'ksp_monitor': None
-            },
-            'initial_guess': initial_guess
-        }
+        # solver_options = {
+        #     'petsc_solver': {
+        #         'ksp_type': 'gmres',
+        #         'pc_type': 'eisenstat',    # Eisenstat preconditioner - cheaper than full ILU
+        #         'ksp_gmres_restart': 30,   # Smaller restart value for memory efficiency
+        #         'ksp_rtol': 1e-4,
+        #         'ksp_max_it': 1000,
+        #         'ksp_monitor': None
+        #     },
+        #     'initial_guess': initial_guess
+        # }
         # solver_options = {'petsc_solver': {'ksp_type': 'bcgsl', 'pc_type': 'ilu'}, 'initial_guess': initial_guess}
-        # solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
+        solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = self.solver(problem, solver_options)

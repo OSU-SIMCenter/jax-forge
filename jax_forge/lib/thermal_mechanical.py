@@ -4,7 +4,7 @@ import jax.numpy as np
 from jax_forge.jax_fem.problem import Problem
 
 yield_stress_temps =    np.array([20,   200,    300,    400,    500,    600,    700,    750,    800,    900,    1000,   1100])-20.
-yield_stress_reducs =   np.array([1.,   0.88,   0.79,   0.66,   0.5,    0.32,   0.13,   0.07,   0.04,   0.02,   0.016,  0.015])
+yield_stress_reducs =   np.array([1.,   0.88,   0.79,   0.66,   0.5,    0.32,   0.13,   0.06,   0.024,  0.01,   0.007,  0.005])
 
 modulus_temps =     np.array([20,   200,    300,    400,    500,    600,    700,    800,    900,    1000])-20.
 modulus_reducs =    np.array([1.,   0.95,   0.9,    0.83,   0.72,   0.57,   0.4,    0.25,   0.14,   0.08])

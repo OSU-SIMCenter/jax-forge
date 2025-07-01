@@ -363,9 +363,7 @@ class SimulationHandler:
             "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
             "Pressure": max(min(100*max_press_force/0.2,100.),0.), # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
-            "StressField": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
-            "AverageStress": displacements,
-            "AverageStrain": displacements
+            "StressField": simulation.stress_fields if isinstance(self.problem, ThermalMechanical) else [],
         }
         if isinstance(self.problem, ThermalMechanical):
             self.temperature_result = {
@@ -506,9 +504,7 @@ class SimulationHandler:
             "Temperatures": surface_temperature_field,
             "Pressure": 0., # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
-            "StressField": surface_temperature_field,
-            "AverageStress": displacements,
-            "AverageStrain": displacements
+            "StressField": simulation.stress_fields,
         }
         self.temperature_result = {
                 "Temperatures": temperature_fields,

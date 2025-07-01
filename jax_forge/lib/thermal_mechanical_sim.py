@@ -47,6 +47,7 @@ class ThermalMechanicalSim:
         self.cool_factor = cool_factor
 
         self.press_forces = []
+        self.stress_fields = []
 
     def get_plasticity_dirichlet_bc_info_and_predicted_displacements(
         self, custom_plasticity_dirichlet_bc_info=None
@@ -202,6 +203,7 @@ class ThermalMechanicalSim:
                         save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
                         save_sol(problem.fes[1],sol_list[1],save_path_temp)
                     self.step += 1
+                    self.stress_fields.extend(self.problem.internal_vars[3].flatten().tolist())
                 else:
                     self.problem = temp_prob
                     self.sol_list = temp_sol_list

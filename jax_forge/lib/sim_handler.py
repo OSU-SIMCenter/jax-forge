@@ -131,7 +131,7 @@ class SimulationHandler:
     def swap_press(self, press_info: PressInfo):
         self.press_info = press_info
 
-    def get_custom_plasticity_dirichlet_bc_info(self):
+    def get_custom_plasticity_dirichlet_bc_info(self, compliant=False):
         # vecs = [x,y,z]
         # dimension(s) bcs is/are applied to
         #
@@ -157,6 +157,9 @@ class SimulationHandler:
             len(vecs),
             axis=0,
         )  # 3 x num_points
+        if compliant:
+            checks[1,...] = False
+            checks[2,...] = False
         return [checks, vecs, displacements]
 
     def get_custom_thermal_dirichlet_bc_info(self, bounds = None, temp_diff = 0):
@@ -217,8 +220,8 @@ class SimulationHandler:
             step_size = min(initial_step_size, max_step_size, force)
         else:
             step_size = min(max_step_size, force)
-        min_step_size = max(step_size*(shrink_factor**2.1),mesh_width*0.00025)
-        time_scale = 15.0/force
+        min_step_size = max(step_size*(shrink_factor**2.1),mesh_width*0.0003)
+        time_scale = 25./force #27.5
         time_step = time_scale * step_size
 
         flattened_vertices = []
@@ -234,10 +237,10 @@ class SimulationHandler:
                 presses,
                 self.mesh,
                 self.data_dir,
-                self.get_custom_plasticity_dirichlet_bc_info(),
+                self.get_custom_plasticity_dirichlet_bc_info(compliant=True),
                 self.get_custom_thermal_dirichlet_bc_info(),
                 self.solver,
-                cool_factor=5.7
+                cool_factor=16. #8.7
             )
             simulation.update_timestep(time_step)
             simulation.custom_thermal_dirichlet_bc_info = None
@@ -360,9 +363,7 @@ class SimulationHandler:
             "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
             "Pressure": max(min(100*max_press_force/0.2,100.),0.), # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
-            "StressField": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
-            "AverageStress": displacements,
-            "AverageStrain": displacements
+            "StressField": simulation.stress_fields if isinstance(self.problem, ThermalMechanical) else [],
         }
         if isinstance(self.problem, ThermalMechanical):
             self.temperature_result = {
@@ -388,7 +389,7 @@ class SimulationHandler:
         self.__setup_logging()
         self.__wait_for_setup()
 
-        max_step_size: float = 13.4
+        max_step_size: float = 15.1
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
         timeout: int = 30
@@ -439,7 +440,7 @@ class SimulationHandler:
                 simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info(translated_bounds,heating_temp)
                 simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
             else:
-                simulation.update_timestep(max_step_size)
+                simulation.update_timestep(max_step_size*3.)
                 simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info()
                 simulation.set_temperature_field(simulation.custom_thermal_dirichlet_bc_info[2][0])
             try:
@@ -503,9 +504,7 @@ class SimulationHandler:
             "Temperatures": surface_temperature_field,
             "Pressure": 0., # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
-            "StressField": surface_temperature_field,
-            "AverageStress": displacements,
-            "AverageStrain": displacements
+            "StressField": simulation.stress_fields,
         }
         self.temperature_result = {
                 "Temperatures": temperature_fields,

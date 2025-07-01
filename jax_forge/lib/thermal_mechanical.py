@@ -4,10 +4,10 @@ import jax.numpy as np
 from jax_forge.jax_fem.problem import Problem
 
 yield_stress_temps =    np.array([20,   200,    300,    400,    500,    600,    700,    750,    800,    900,    1000,   1100])-20.
-yield_stress_reducs =   np.array([1.,   0.89,   0.83,   0.76,   0.65,   0.43,   0.18,   0.1,    0.055,  0.026,  0.021,  0.02])
+yield_stress_reducs =   np.array([1.,   0.88,   0.79,   0.66,   0.5,    0.32,   0.13,   0.06,   0.024,  0.01,   0.007,  0.005])
 
 modulus_temps =     np.array([20,   200,    300,    400,    500,    600,    700,    800,    900,    1000])-20.
-modulus_reducs =    np.array([1.,   0.95,   0.9,    0.83,   0.72,   0.57,   0.42,   0.28,   0.14,   0.05])
+modulus_reducs =    np.array([1.,   0.95,   0.9,    0.83,   0.72,   0.57,   0.4,    0.25,   0.14,   0.08])
 
 # Define the coupling problems.
 class ThermalMechanical(Problem):
@@ -21,15 +21,15 @@ class ThermalMechanical(Problem):
         # Define parameters
         self.T0 = 293.0  # ambient temperature, K
         self.E = 193.e3 / (self.S**2) # young's modulus, MPa
-        self.sig0 = 290. / (self.S**2)
+        self.sig0 = 170. / (self.S**2)
         self.nu = 0.3
         #self.mu = self.E / (2.0 * (1.0 + self.nu))
         #self.lmbda = self.E * self.nu / ((1 + self.nu) * (1 - 2 * self.nu))
         rho = 8000. / (self.S**3) # density, kg/m^3
-        alpha = 17.5e-6  # thermal expansion coefficient, (m/m)/K
+        #alpha = 17.5e-6  # thermal expansion coefficient, (m/m)/K
         #self.kappa = alpha * (2 * self.mu + 3 * self.lmbda)
-        self.C = 0.530e-3 * rho  # specific heat per unit volume at constant strain, MJ/kg-K
-        self.k = 30.e-6 / self.S # thermal conductivity, MW/m-K
+        self.C = 500.e-6 * rho  # specific heat per unit volume at constant strain, MJ/kg-K
+        self.k = 15.9e-6 / self.S # thermal conductivity, MW/m-K
 
         self.dt = 0.1
 
@@ -141,8 +141,8 @@ class ThermalMechanical(Problem):
 
     def get_universal_kernel(self):
         
-        def strain(u_grad):
-            return 0.5*(u_grad + u_grad.T)
+        # def strain(u_grad):
+        #     return 0.5*(u_grad + u_grad.T)
         
         stress_map = self.get_stress_return_map()
 

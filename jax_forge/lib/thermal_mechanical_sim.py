@@ -12,6 +12,7 @@ from jax_forge.lib.mesh_container import MeshContainer
 
 import copy
 
+# import jax
 
 class ThermalMechanicalSim:
     def __init__(
@@ -23,7 +24,7 @@ class ThermalMechanicalSim:
         custom_plasticity_dirichlet_bc_info: "list|None",
         custom_thermal_dirichlet_bc_info: "list|None",
         solver,
-        cool_factor = 7.
+        cool_factor = 16.
     ):
         self.problem = problem
         self.presses = presses
@@ -46,6 +47,7 @@ class ThermalMechanicalSim:
         self.cool_factor = cool_factor
 
         self.press_forces = []
+        self.stress_fields = []
 
     def get_plasticity_dirichlet_bc_info_and_predicted_displacements(
         self, custom_plasticity_dirichlet_bc_info=None
@@ -57,6 +59,7 @@ class ThermalMechanicalSim:
             checks, displacements = press.get_checks_and_displacements(
                 self.problem, [self.sol_list[0]], [self.prev_sol_list[0]]
             )
+            checks[onp.delete(onp.arange(checks.shape[0]),self.surface_inds)] = False
             self.press_checks[i] = checks
             combined_displacements[press.vecs] += displacements
             combined_checks[press.vecs] = onp.array(
@@ -200,6 +203,7 @@ class ThermalMechanicalSim:
                         save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
                         save_sol(problem.fes[1],sol_list[1],save_path_temp)
                     self.step += 1
+                    self.stress_fields.extend(self.problem.internal_vars[3].flatten().tolist())
                 else:
                     self.problem = temp_prob
                     self.sol_list = temp_sol_list
@@ -236,6 +240,12 @@ class ThermalMechanicalSim:
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = self.solver(problem, solver_options)
+
+        if len(self.presses) > 0:
+            updated_points = problem.mesh[0].points + sol_list[0]
+            end_checks = onp.isclose(updated_points[..., 0], min(updated_points[..., 0]), atol=1e-5)
+            sol_list[0] -= sol_list[0][end_checks].mean(axis=0)
+        
         return problem, sol_list, res_val, None
     
     def update_timestep(self, dt):
@@ -267,9 +277,18 @@ class ThermalMechanicalSim:
         nodal_stresses = self.problem.compute_nodal_stresses()
         nodal_areas = self.compute_nodal_areas(mesh_points)
         press_forces = []
+
+        # def calc_snorm(sigma):
+        #     s_dev = sigma - 1./3.*np.trace(sigma)*np.eye(3)
+        #     return np.sqrt(3./2.*np.sum(s_dev*s_dev))
+
         for i,press in enumerate(self.presses):
             norm = onp.linalg.norm(press.displacement)
             norm_vec = onp.array(press.displacement)/norm if not norm == 0. else onp.array([0.,0.,0.])
+
+            # print("NODAL STRESSES")
+            # snorms = jax.vmap(calc_snorm)(nodal_stresses)
+            # print(snorms[self.press_checks[i]])
 
             press_traction_vectors = (nodal_stresses*self.press_checks[i][:,None,None]) @ norm_vec
             press_force = (onp.dot(press_traction_vectors,norm_vec)*nodal_areas).sum()

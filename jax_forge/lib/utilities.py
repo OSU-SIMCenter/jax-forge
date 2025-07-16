@@ -224,3 +224,12 @@ def get_dirichlet_bc_info(points, checks, displacements, vecs=[0, 1, 2]):
     location_functions = [get_location_function(points, checks_vec) for checks_vec in checks]
     value_functions = [get_value_function(points, displacements[vec], vec) for vec in vecs]
     return [location_functions, vecs, value_functions]
+
+
+def plot_vertices(mesh, points: List):
+    interpolated_vertices = pv.PolyData(points)
+    pl = pv.Plotter()
+    pl.add_mesh(interpolated_vertices)
+    pl.add_mesh(mesh)
+    pl.show()
+    

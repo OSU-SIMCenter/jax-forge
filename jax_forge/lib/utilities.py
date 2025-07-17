@@ -5,12 +5,16 @@ import jax.numpy as np
 import numpy as onp
 import re
 import os
+import sys
 from typing import Dict, List, Tuple
 # ------- Global project root path for jax-forge ------ # 
 from pathlib import Path
 
 def get_jaxforge_root() -> Path:
-    return Path(__file__).parent.parent.parent
+    if getattr(sys, 'frozen', False):
+        return Path(os.path.dirname(sys.executable) + "/jax-forge/")
+    else:
+        return Path(__file__).parent.parent.parent
 
 # ------- Mesh Path Definitions -------- #
 def get_project_mesh_dict() -> Dict:

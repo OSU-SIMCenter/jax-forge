@@ -42,7 +42,7 @@ class SimulationHandler:
         self.temperature_result = None
         if mesh_data:
             self.wait = True
-            self.__setup_jax()
+            self._setup_jax()
         atexit.register(self.__wait_for_setup)
 
     def __setup_logging(self):
@@ -54,7 +54,7 @@ class SimulationHandler:
                 for the given sets of vectors.",
         )
 
-    def __setup_jax(self):
+    def _setup_jax(self):
         self.problem = None
         self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh.vtk, ele_type="TET4")
         if self.thermalMechanicalCoupling:
@@ -102,29 +102,37 @@ class SimulationHandler:
     def set_mesh(self, mesh_data: "MeshContainer"):
         self.mesh = mesh_data
         self.wait = True
-        self.__setup_jax()
+        self._setup_jax()
 
     def get_unity_result(self) -> dict:
         if self.unity_result is None:
             json = self.mesh.serialize_obj()
+            surface_inds = onp.unique(self.mesh.extract_faces().flatten())
+            if not self.mesh_temperature_field.size == 0:
+                current_temperature_field = self.mesh_temperature_field.reshape(-1)+293.
+            else:
+                current_temperature_field = onp.full((self.mesh.vtk.points.shape[0]),293.)
+            surface_temperature_field = current_temperature_field[surface_inds].tolist()
             return {
                 "Vertices": json["Vertices"],
                 "Triangles": json["Triangles"],
-                "Steps": 1,
-                "Temperatures": self.temperature_result["Temperatures"],
-                "Pressure": 33, # my stand in pressure value goes from 0 to 100
+                "Steps": [0],
+                "Temperatures": surface_temperature_field,
+                "Pressure": 0, # my stand in pressure value goes from 0 to 100
                                 # feel free to change this, but message Jonah if you do
                 "StressField": -1,
-                "AverageStress": -1,
-                "AverageStrain": -1
             }
         return self.unity_result
     
     def get_temperature_result(self) -> dict:
         if self.temperature_result is None:
+            if not self.mesh_temperature_field.size == 0:
+                temp_field = (self.mesh_temperature_field.reshape(-1)+293.).tolist()
+            else:
+                temp_field = onp.full((self.mesh.vtk.points.shape[0]),293.).tolist()
             return {
-                "Temperatures": -1,
-                "Times": -1
+                "Temperatures": temp_field,
+                "Times": [0]
             }
         return self.temperature_result
 
@@ -372,7 +380,7 @@ class SimulationHandler:
             }
         # start setting up next problem
         self.wait = True
-        threading.Thread(target=self.__setup_jax, daemon=True).start()
+        threading.Thread(target=self._setup_jax, daemon=True).start()
 
         return self.mesh
     
@@ -512,7 +520,7 @@ class SimulationHandler:
             }
         # start setting up next problem
         self.wait = True
-        threading.Thread(target=self.__setup_jax, daemon=True).start()
+        threading.Thread(target=self._setup_jax, daemon=True).start()
 
         return self.mesh
     

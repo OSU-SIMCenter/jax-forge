@@ -200,7 +200,7 @@ class MeshContainer:
 
         return stats
 
-    def max_tet_aspect_ratio(self):
+    def compute_tet_aspect_ratios(self):
         pts = self.vtk.points
         elems = self.vtk.cells_dict["tetra"]
         p = pts[elems]
@@ -218,7 +218,8 @@ class MeshContainer:
             h((p[:,0],p[:,1],p[:,3])),
             h((p[:,0],p[:,1],p[:,2]))
         ], axis=1).min(1)
-        return np.max(le / (ha + 1e-12))
+        ar_np = le / (ha + 1e-12)
+        return np.max(ar_np), np.mean(ar_np)
 
     def get_volumetric(self, mesh_density=1.5, refinement_factor=6.0, force_delaunay=False) -> "dict":
         stl_path = str(self.tmp_stl)

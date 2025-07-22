@@ -230,7 +230,7 @@ class SimulationHandler:
         else:
             step_size = min(max_step_size, force)
         min_step_size = step_size*(shrink_factor**3.1)
-        time_scale = 65./force #27.5
+        time_scale = 85./force #27.5
         time_step = time_scale * step_size
 
         flattened_vertices = []
@@ -246,7 +246,7 @@ class SimulationHandler:
                 presses,
                 self.mesh,
                 self.data_dir,
-                self.get_custom_plasticity_dirichlet_bc_info(compliant=True),
+                self.get_custom_plasticity_dirichlet_bc_info(compliant=False),
                 self.get_custom_thermal_dirichlet_bc_info(),
                 self.solver,
                 cool_factor=16.
@@ -308,7 +308,7 @@ class SimulationHandler:
             else:
                 press_force = abs(sum(simulation.press_forces)/len(simulation.press_forces))
                 max_press_force = max(max_press_force,press_force)
-                if press_force > 0.31:
+                if press_force > 0.7:
                     print("MAX FORCE EXCEEDED")
                     if succeeded: break
                     exceeded = True
@@ -370,7 +370,7 @@ class SimulationHandler:
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
             "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
-            "Pressure": max(min(100*max_press_force/0.31,100.),0.), # my stand in pressure value goes from 0 to 100
+            "Pressure": max(min(100*max_press_force/0.7,100.),0.), # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
             "StressField": simulation.stress_fields if isinstance(self.problem, ThermalMechanical) else [],
         }

@@ -163,6 +163,61 @@ class MeshContainer:
         surface_faces = self.extract_faces()
         pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, surface_faces)
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
+    
+    def get_metrics(self):
+        # Calculate quality metrics
+        elements = self.vtk.cells_dict["tetra"]
+        points = self.vtk.points
+        volumes = []
+        aspect_ratios = []
+
+        for tet in elements:
+            verts = points[tet]
+            edges = verts[1:] - verts[0]
+            volume = abs(np.dot(edges[0], np.cross(edges[1], edges[2]))) / 6
+            volumes.append(volume)
+
+            edge_lengths = np.sqrt(np.sum(edges**2, axis=1))
+            max_edge = np.max(edge_lengths)
+            min_edge = np.min(edge_lengths)
+            if min_edge > 0:
+                aspect_ratio = max_edge / min_edge
+                aspect_ratios.append(aspect_ratio)
+
+        stats = {
+            "num_elements": len(elements),
+            "avg_aspect_ratio": float(np.mean(aspect_ratios)),
+            "max_aspect_ratio": float(np.max(aspect_ratios)),
+            "volume_ratio": float(np.max(volumes) / np.min(volumes)),
+        }
+
+        print("\nMesh Quality Metrics:")
+        print(f"Number of elements: {stats['num_elements']}")
+        print(f"Average aspect ratio: {stats['avg_aspect_ratio']:.3f}")
+        print(f"Maximum aspect ratio: {stats['max_aspect_ratio']:.3f}")
+        print(f"Volume ratio (max/min): {stats['volume_ratio']:.3f}")
+
+        return stats
+
+    def max_tet_aspect_ratio(self):
+        pts = self.vtk.points
+        elems = self.vtk.cells_dict["tetra"]
+        p = pts[elems]
+        e = np.linalg.norm(np.stack([
+            p[:,0]-p[:,1], p[:,0]-p[:,2], p[:,0]-p[:,3],
+            p[:,1]-p[:,2], p[:,1]-p[:,3], p[:,2]-p[:,3]
+        ], 1), axis=2)
+        le = e.max(1)
+        v = np.abs(np.einsum('ij,ij->i', p[:,0]-p[:,3], np.cross(p[:,1]-p[:,3], p[:,2]-p[:,3]))) / 6
+        A = lambda a,b,c: 0.5 * np.linalg.norm(np.cross(b-a, c-a), axis=1)
+        h = lambda a: 3*v / (A(*a)+1e-12)
+        ha = np.stack([
+            h((p[:,1],p[:,2],p[:,3])),
+            h((p[:,0],p[:,2],p[:,3])),
+            h((p[:,0],p[:,1],p[:,3])),
+            h((p[:,0],p[:,1],p[:,2]))
+        ], axis=1).min(1)
+        return np.max(le / (ha + 1e-12))
 
     def get_volumetric(self, mesh_density=1.5, refinement_factor=2.0, force_delaunay=False) -> "dict":
 
@@ -246,41 +301,7 @@ class MeshContainer:
         gmsh.write(vtk_path)
         self.vtk = meshio.read(vtk_path)
 
-        # Calculate quality metrics
-        elements = self.vtk.cells_dict["tetra"]
-        points = self.vtk.points
-        volumes = []
-        aspect_ratios = []
-
-        for tet in elements:
-            verts = points[tet]
-            edges = verts[1:] - verts[0]
-            volume = abs(np.dot(edges[0], np.cross(edges[1], edges[2]))) / 6
-            volumes.append(volume)
-
-            edge_lengths = np.sqrt(np.sum(edges**2, axis=1))
-            max_edge = np.max(edge_lengths)
-            min_edge = np.min(edge_lengths)
-            if min_edge > 0:
-                aspect_ratio = max_edge / min_edge
-                aspect_ratios.append(aspect_ratio)
-
-        stats = {
-            "num_elements": len(elements),
-            "avg_aspect_ratio": float(np.mean(aspect_ratios)),
-            "max_aspect_ratio": float(np.max(aspect_ratios)),
-            "volume_ratio": float(np.max(volumes) / np.min(volumes)),
-        }
-
-        print("\nMesh Quality Metrics:")
-        print(f"Number of elements: {stats['num_elements']}")
-        print(f"Average aspect ratio: {stats['avg_aspect_ratio']:.3f}")
-        print(f"Maximum aspect ratio: {stats['max_aspect_ratio']:.3f}")
-        print(f"Volume ratio (max/min): {stats['volume_ratio']:.3f}")
-
-
-
-        return stats
+        return #self.get_metrics()
 
     def extract_faces(self) -> "np.ndarray":
         """

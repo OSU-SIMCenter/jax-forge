@@ -1,6 +1,8 @@
 /data
 /jax_forge/tmpviz/
 /jax_forge/tmp/
+
+/jaxforge/data/runs
 /data/runs
 /data/gifs
 /data/csv
@@ -182,3 +184,5 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+/jax_forge/data
+/jax_forge/tmp

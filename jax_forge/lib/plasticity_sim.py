@@ -29,15 +29,17 @@ class PlasticitySim:
         self.step = 0
         self.custom_dirichlet_bc_info = custom_dirichlet_bc_info
 
+        self.press_points = [onp.array([]), onp.array([])]
+
     def get_dirichlet_bc_info_and_predicted_displacements(self, custom_dirichlet_bc_info=None):
         predicted_displacements = onp.copy(self.sol_list[0])
         combined_displacements = onp.repeat(predicted_displacements[onp.newaxis, ...], 3, axis=0)
         combined_checks = onp.zeros(combined_displacements[..., 0].shape, dtype=bool)
-        for press in self.presses:
+        for i,press in enumerate(self.presses):
             checks, displacements = press.get_checks_and_displacements(
                 self.problem, self.sol_list, self.prev_sol_list
             )
-            predicted_displacements += displacements
+            self.press_points[i] = checks.nonzero()[0]
             combined_displacements[press.vecs] += displacements
             combined_checks[press.vecs] = onp.array(
                 [
@@ -51,18 +53,15 @@ class PlasticitySim:
         # print(combined_checks)
 
         if custom_dirichlet_bc_info:
-
-            custom_checks = custom_dirichlet_bc_info[0]
-            custom_vecs = custom_dirichlet_bc_info[1]
-            custom_displacements = custom_dirichlet_bc_info[2]
-            combined_displacements_custom_vecs = combined_displacements[custom_vecs]
-            combined_displacements_custom_vecs[custom_checks[custom_vecs]] = custom_displacements[
-                custom_checks[custom_vecs]
-            ]
-            combined_displacements[custom_vecs] = combined_displacements_custom_vecs
+            custom_checks, custom_vecs, custom_displacements = custom_dirichlet_bc_info
+            for vec in custom_vecs:
+                combined_displacements[vec, custom_checks[vec]] = custom_displacements[vec, custom_checks[vec]]
             combined_checks[custom_vecs] = onp.array(
                 [combined_checks[custom_vecs], custom_checks[custom_vecs]]
             ).any(axis=0)
+
+        for vec in [0, 1, 2]:
+            predicted_displacements[combined_checks[vec], vec] = combined_displacements[vec, combined_checks[vec], vec]
 
         # print("HERE")
         # print(combined_checks)
@@ -89,10 +88,10 @@ class PlasticitySim:
 
     def run_simulation_step(self, problem, dirichlet_bc_info, initial_guess, save_path=None):
         problem.fe.update_Dirichlet_boundary_conditions(dirichlet_bc_info)
-        solver_options = {
-            "petsc_solver": {"ksp_type": "cg", "pc_type": "jacobi"},
-            "initial_guess": initial_guess,
-        }
+        # solver_options = {
+        #     "petsc_solver": {"ksp_type": "cg", "pc_type": "jacobi"},
+        #     "initial_guess": initial_guess,
+        # }
         solver_options = {
             "petsc_solver": {
                 "ksp_type": "gmres",
@@ -107,8 +106,8 @@ class PlasticitySim:
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = solver(problem, solver_options=solver_options)
-
         # problem.update_stress_strain(sol_list[0])
+        
         # avg_stress = problem.compute_avg_stress()
         if save_path:
             save_sol(problem.fe, sol_list[0], save_path, presses=self.presses)

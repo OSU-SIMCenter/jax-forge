@@ -5,12 +5,16 @@ import jax.numpy as np
 import numpy as onp
 import re
 import os
+import sys
 from typing import Dict, List, Tuple
 # ------- Global project root path for jax-forge ------ # 
 from pathlib import Path
 
 def get_jaxforge_root() -> Path:
-    return Path(__file__).parent.parent.parent
+    if getattr(sys, 'frozen', False):
+        return Path(os.path.dirname(sys.executable) + "/jax-forge/")
+    else:
+        return Path(__file__).parent.parent.parent
 
 # ------- Mesh Path Definitions -------- #
 def get_project_mesh_dict() -> Dict:
@@ -48,20 +52,22 @@ def get_project_mesh_dict() -> Dict:
 
 def create_next_run_folder(directory):
     pattern = re.compile(r"^run_(\d+)$")
-    folders = [item for item in os.listdir(directory) if os.path.isdir(directory, item)]
-    run_folders = [folder for folder in folders if pattern.match(folder)]
+    items = os.listdir(directory)
+    run_folders = [item for item in items if os.path.isdir(os.path.join(directory, item)) and pattern.match(item)]
+    run_folders.sort(key=lambda x: int(pattern.match(x).group(1)))
+    
     if run_folders:
         last_run_number = int(pattern.match(run_folders[-1]).group(1))
         next_run_number = last_run_number + 1
     else:
         next_run_number = 1
-
+    
     next_run_folder = f"run_{next_run_number:03d}"
     next_run_folder_path = os.path.join(directory, next_run_folder)
     os.makedirs(next_run_folder_path)
     run_folders.append(next_run_folder)
 
-    return run_folders, next_run_folder_path
+    return run_folders,next_run_folder_path
 
 
 def setup_data_dir(outputFolder="data/runs"):

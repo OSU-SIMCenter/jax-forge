@@ -228,3 +228,18 @@ class Press:
 
     def update(self):
         self.update_points()
+
+    def calculate_displacement_area(self):
+        displacement = self.displacement
+        total_area = 0
+        for face in self.faces:
+            if onp.linalg.norm(displacement) == 0:
+                displacement = onp.cross(
+                    self.points[face[1]] - self.points[face[0]],
+                    self.points[face[2]] - self.points[face[0]],
+                )
+            rot, _ = Rotation.align_vectors([[0.0, 0.0, 1.0]], [displacement])
+            rot_face_points = rot.apply(self.points[face])
+            polygon_xy = Polygon(onp.concatenate((rot_face_points[:, 0:2], rot_face_points[[0], 0:2])))
+            total_area += polygon_xy.area
+        return total_area

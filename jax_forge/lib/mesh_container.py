@@ -220,89 +220,67 @@ class MeshContainer:
         ], axis=1).min(1)
         return np.max(le / (ha + 1e-12))
 
-    def get_volumetric(self, mesh_density=1.5, refinement_factor=2.0, force_delaunay=False) -> "dict":
-
-        """
-        Generates a volumetric mesh from the surface mesh.
-
-        Args:
-            mesh_density: The target mesh density
-            refinement_factor: The refinement factor (size of elements)
-            force_delaunay: If True, the Delaunay mesher will be used instead of HXT
-
-        Returns:
-            dict: A dictionary containing mesh quality metrics
-        """
+    def get_volumetric(self, mesh_density=1.5, refinement_factor=6.0, force_delaunay=False) -> "dict":
         stl_path = str(self.tmp_stl)
         vtk_path = str(self.tmp_vtk)
         self.obj.write(stl_path)
         gmsh.open(stl_path)
 
-        # Get model bounds
         bounds = gmsh.model.getBoundingBox(-1, -1)
         model_size = max(bounds[3] - bounds[0], bounds[4] - bounds[1], bounds[5] - bounds[2])
         print(f"Model size: {model_size}")
 
-        # Surface handling
         angle = 40
-        forceParametrizablePatches = 1
-        includeBoundary = 1
-        curveAngle = 180
         gmsh.model.mesh.classifySurfaces(
             angle * math.pi / 180,
-            includeBoundary,
-            forceParametrizablePatches,
-            curveAngle * math.pi / 180,
+            1,  # includeBoundary
+            1,  # forceParametrizablePatches
+            180 * math.pi / 180
         )
         gmsh.model.mesh.createGeometry()
-
-        s = gmsh.model.getEntities(2)
-        gmsh.model.geo.synchronize()
-        surfLoop = gmsh.model.geo.addSurfaceLoop([i[1] for i in s])
-        _ = gmsh.model.geo.addVolume([surfLoop])
+        surfaces = gmsh.model.getEntities(2)
+        surf_loop = gmsh.model.geo.addSurfaceLoop([s[1] for s in surfaces])
+        gmsh.model.geo.addVolume([surf_loop])
         gmsh.model.geo.synchronize()
 
-        # Size field setup
-        base_field = gmsh.model.mesh.field.add("MathEval")
-        base_size = mesh_density * (1 / refinement_factor)
-        gmsh.model.mesh.field.setString(base_field, "F", str(base_size))
-        gmsh.model.mesh.field.setAsBackgroundMesh(base_field)
+        gmsh.model.mesh.field.add("Distance", 1)
+        gmsh.model.mesh.field.setNumbers(1, "FacesList", [s[1] for s in surfaces])
+        gmsh.model.mesh.field.setNumber(1, "Sampling", 100)
 
-        # Common mesh settings
+        gmsh.model.mesh.field.add("Threshold", 2)
+        base_size = mesh_density / refinement_factor
+        gmsh.model.mesh.field.setNumber(2, "InField", 1)
+        gmsh.model.mesh.field.setNumber(2, "SizeMin", base_size / 2)
+        gmsh.model.mesh.field.setNumber(2, "SizeMax", base_size)
+        gmsh.model.mesh.field.setNumber(2, "DistMin", model_size * 0.01)
+        gmsh.model.mesh.field.setNumber(2, "DistMax", model_size * 0.1)
+        gmsh.model.mesh.field.setAsBackgroundMesh(2)
+
         gmsh.option.setNumber("Mesh.CharacteristicLengthFromCurvature", 1)
         gmsh.option.setNumber("Mesh.CharacteristicLengthFromPoints", 1)
-        gmsh.option.setNumber("Mesh.CharacteristicLengthFactor", 1 / refinement_factor)
-        gmsh.option.setNumber("Mesh.ElementOrder", 1)
-        gmsh.option.setNumber("Mesh.Optimize", 1)
-        gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
-        gmsh.option.setNumber("Mesh.Smoothing", 100)
+        gmsh.option.setNumber("Mesh.CharacteristicLengthExtendFromBoundary", 0)
 
-        # Try HXT first unless Delaunay is forced
-        if not force_delaunay:
-            try:
-                print("Attempting mesh generation with HXT...")
-                gmsh.option.setNumber("Mesh.Algorithm3D", 10)  # HXT
-                gmsh.model.mesh.generate(3)
-                print("HXT meshing successful")
-            except Exception as e:
-                print(f"HXT meshing failed: {str(e)}")
-                print("Falling back to Delaunay...")
-                gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay
-                gmsh.model.mesh.generate(3)
-        else:
+        gmsh.option.setNumber("Mesh.OptimizeThreshold", 0.3)
+        gmsh.option.setNumber("Mesh.Smoothing", 100)
+        gmsh.option.setNumber("Mesh.ElementOrder", 1)
+
+        if force_delaunay:
             print("Using Delaunay mesher as requested...")
             gmsh.option.setNumber("Mesh.Algorithm3D", 1)
-            gmsh.model.mesh.generate(3)
+        else:
+            print("Using Netgen mesher for high-quality tets...")
+            gmsh.option.setNumber("Mesh.Algorithm3D", 4)
 
-        # Multi-stage optimization
+        gmsh.model.mesh.generate(3)
+
         for _ in range(3):
             gmsh.model.mesh.optimize("Netgen")
             gmsh.model.mesh.optimize("Gmsh")
+            gmsh.model.mesh.optimize("HighOrder")
 
         gmsh.write(vtk_path)
         self.vtk = meshio.read(vtk_path)
-
-        return #self.get_metrics()
+        return  # optionally call self.get_metrics()
 
     def extract_faces(self) -> "np.ndarray":
         """

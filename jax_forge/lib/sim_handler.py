@@ -42,7 +42,7 @@ class SimulationHandler:
         self.temperature_result = None
         if mesh_data:
             self.wait = True
-            self.__setup_jax()
+            self._setup_jax()
         atexit.register(self.__wait_for_setup)
 
     def __setup_logging(self):
@@ -54,7 +54,7 @@ class SimulationHandler:
                 for the given sets of vectors.",
         )
 
-    def __setup_jax(self):
+    def _setup_jax(self):
         self.problem = None
         self.jax_mesh = ju.convert_meshio_to_jaxfem(self.mesh.vtk, ele_type="TET4")
         if self.thermalMechanicalCoupling:
@@ -102,29 +102,37 @@ class SimulationHandler:
     def set_mesh(self, mesh_data: "MeshContainer"):
         self.mesh = mesh_data
         self.wait = True
-        self.__setup_jax()
+        self._setup_jax()
 
     def get_unity_result(self) -> dict:
         if self.unity_result is None:
             json = self.mesh.serialize_obj()
+            surface_inds = onp.unique(self.mesh.extract_faces().flatten())
+            if not self.mesh_temperature_field.size == 0:
+                current_temperature_field = self.mesh_temperature_field.reshape(-1)+293.
+            else:
+                current_temperature_field = onp.full((self.mesh.vtk.points.shape[0]),293.)
+            surface_temperature_field = current_temperature_field[surface_inds].tolist()
             return {
                 "Vertices": json["Vertices"],
                 "Triangles": json["Triangles"],
-                "Steps": 1,
-                "Temperatures": self.temperature_result["Temperatures"],
-                "Pressure": 33, # my stand in pressure value goes from 0 to 100
+                "Steps": [0],
+                "Temperatures": surface_temperature_field,
+                "Pressure": 0, # my stand in pressure value goes from 0 to 100
                                 # feel free to change this, but message Jonah if you do
                 "StressField": -1,
-                "AverageStress": -1,
-                "AverageStrain": -1
             }
         return self.unity_result
     
     def get_temperature_result(self) -> dict:
         if self.temperature_result is None:
+            if not self.mesh_temperature_field.size == 0:
+                temp_field = (self.mesh_temperature_field.reshape(-1)+293.).tolist()
+            else:
+                temp_field = onp.full((self.mesh.vtk.points.shape[0]),293.).tolist()
             return {
-                "Temperatures": -1,
-                "Times": -1
+                "Temperatures": temp_field,
+                "Times": [0]
             }
         return self.temperature_result
 
@@ -211,17 +219,18 @@ class SimulationHandler:
         mesh_width = onp.linalg.norm(presses[0].points[0]-presses[1].points[0])
         force = mesh_width*force/2.
 
-        max_step_size: float = mesh_width*0.025
+        max_step_size: float = mesh_width*0.1
         growth_factor: float = 1.5
-        shrink_factor: float = 0.5
+        shrink_factor: float = 0.4
         timeout: int = 60
 
+        if initial_step_size is None: initial_step_size = mesh_width*0.01
         if initial_step_size:
             step_size = min(initial_step_size, max_step_size, force)
         else:
             step_size = min(max_step_size, force)
-        min_step_size = max(step_size*(shrink_factor**2.1),mesh_width*0.0003)
-        time_scale = 25./force #27.5
+        min_step_size = step_size*(shrink_factor**3.1)
+        time_scale = 65./force #27.5
         time_step = time_scale * step_size
 
         flattened_vertices = []
@@ -240,7 +249,7 @@ class SimulationHandler:
                 self.get_custom_plasticity_dirichlet_bc_info(compliant=True),
                 self.get_custom_thermal_dirichlet_bc_info(),
                 self.solver,
-                cool_factor=16. #8.7
+                cool_factor=16.
             )
             simulation.update_timestep(time_step)
             simulation.custom_thermal_dirichlet_bc_info = None
@@ -290,7 +299,7 @@ class SimulationHandler:
                 if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
                 continue
             # handle simulation results
-            if res_val >= 1:
+            if res_val >= 0.05:
                 print("SIMULATION BLEW UP")
                 if res_count > 9:
                     break
@@ -299,7 +308,7 @@ class SimulationHandler:
             else:
                 press_force = abs(sum(simulation.press_forces)/len(simulation.press_forces))
                 max_press_force = max(max_press_force,press_force)
-                if press_force > 0.2:
+                if press_force > 0.31:
                     print("MAX FORCE EXCEEDED")
                     if succeeded: break
                     exceeded = True
@@ -361,7 +370,7 @@ class SimulationHandler:
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
             "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
-            "Pressure": max(min(100*max_press_force/0.2,100.),0.), # my stand in pressure value goes from 0 to 100
+            "Pressure": max(min(100*max_press_force/0.31,100.),0.), # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
             "StressField": simulation.stress_fields if isinstance(self.problem, ThermalMechanical) else [],
         }
@@ -372,7 +381,7 @@ class SimulationHandler:
             }
         # start setting up next problem
         self.wait = True
-        threading.Thread(target=self.__setup_jax, daemon=True).start()
+        threading.Thread(target=self._setup_jax, daemon=True).start()
 
         return self.mesh
     
@@ -455,7 +464,7 @@ class SimulationHandler:
                 simulation.update_timestep(step_size)
                 continue
             # handle simulation results
-            if res_val >= 1:
+            if res_val >= 0.05:
                 if res_count > 9:
                     break
                 res_count += 1
@@ -512,7 +521,7 @@ class SimulationHandler:
             }
         # start setting up next problem
         self.wait = True
-        threading.Thread(target=self.__setup_jax, daemon=True).start()
+        threading.Thread(target=self._setup_jax, daemon=True).start()
 
         return self.mesh
     

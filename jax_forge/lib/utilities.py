@@ -12,9 +12,8 @@ from typing import Dict, List, Tuple
 from pathlib import Path
 
 def get_jaxforge_root() -> Path:
-    #Replace True with a build flag
     if getattr(sys, 'frozen', False):
-        return Path(os.path.dirname(sys.executable) + "/jax-forge/")
+        return Path(sys.executable).parent / "jax-forge"
     else:
         return Path(__file__).parent.parent.parent
 

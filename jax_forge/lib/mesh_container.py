@@ -266,10 +266,10 @@ class MeshContainer:
         gmsh.option.setNumber("Mesh.ElementOrder", 1)
 
         if force_delaunay:
-            print("Using Delaunay mesher as requested...")
+            print("Using Delaunay mesher...")
             gmsh.option.setNumber("Mesh.Algorithm3D", 1)
         else:
-            print("Using Netgen mesher for high-quality tets...")
+            print("Using Netgen mesher...")
             gmsh.option.setNumber("Mesh.Algorithm3D", 4)
 
         gmsh.model.mesh.generate(3)

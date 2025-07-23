@@ -295,8 +295,8 @@ class ThermalMechanicalSim:
             press_force = (onp.dot(press_traction_vectors,norm_vec)*nodal_areas).sum()
 
             press_forces.append(press_force.item())
-        print("FORCES")
-        print(press_forces)
+        print("FORCE")
+        #print(press_forces)
         print(abs(sum(press_forces)/len(press_forces)))
         return press_forces
 

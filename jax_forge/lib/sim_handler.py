@@ -90,7 +90,7 @@ class SimulationHandler:
         self.problem.fe_u.update_Dirichlet_boundary_conditions(get_dirichlet_bc_info(points,pbcs[0],pbcs[2],pbcs[1]))
         self.problem.fe_T.update_Dirichlet_boundary_conditions(get_dirichlet_bc_info(points,tbcs[0],tbcs[2],tbcs[1]))
         _,_ = self.solver(self.problem,solver_options)
-        print("DONE WITH PRECOMPILATION")
+        print("Done with precompilation")
         self.wait = False
 
     def __wait_for_setup(self):
@@ -337,7 +337,7 @@ class SimulationHandler:
             if step_size < max_step_size - 0.0001:
                 step_size *= growth_factor
                 time_step = time_scale * step_size
-                # print(f"Increasing step size to {step_size}")
+                print(f"Increasing step size to {step_size}")
                 # increase step size
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)

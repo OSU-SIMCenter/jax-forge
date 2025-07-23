@@ -187,7 +187,7 @@ class ThermalMechanicalSim:
                 self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
                 self.sol_list = [onp.array(sol_list[0]), onp.array(sol_list[1])]
                 self.sol_list[1][self.surface_inds] *= 0.99**(self.dt/self.cool_factor)
-                self.sol_list[1][self.checks[0]] *= 0.985**(self.dt/self.cool_factor)
+                self.sol_list[1][self.checks[0]] *= 0.99**(self.dt/self.cool_factor)
                 self.set_temperature_field(self.sol_list[1])
                 self.problem.update_stress_strain(self.sol_list)
                 if len(self.presses) > 0:

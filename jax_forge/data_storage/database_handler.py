@@ -478,6 +478,14 @@ class DBMS:
         cur.execute(query)
         self.current_step = cur.fetchone()[0]
 
+    def rename_series(self, old_id: str, new_id: str):
+        query = f"UPDATE strike SET series_id = '{new_id}' WHERE series_id = '{old_id}'"
+        cur = self.conn.cursor()
+        cur.execute(query)
+        self.conn.commit()
+        if self.current_series == old_id:
+            self.current_series = new_id
+
     
     def get_series_info(self, id: str):
         """

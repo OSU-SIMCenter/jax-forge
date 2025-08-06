@@ -68,7 +68,7 @@ final_meshes = json.loads(strikes[0]["result"])
 total_points = 10000
 
 tmp_mesh = MeshContainer.from_db(final_meshes["Vertices"], final_meshes["Triangles"])
-pv_mesh = pv.read("../tmp/tmp.obj")
+pv_mesh = pv.from_meshio(tmp_mesh.obj)
 pv_mesh = pv_mesh.compute_cell_sizes()
 triangle_areas = pv_mesh.cell_data["Area"]
 triangle_count = len(triangle_areas)
@@ -99,7 +99,7 @@ for i in range(num_hits):
     tmp_mesh = MeshContainer.from_db(final_meshes["Vertices"], final_meshes["Triangles"])
     vertices = final_meshes["Vertices"]
     triangles = final_meshes["Triangles"]
-    pv_mesh = pv.read("../tmp/tmp.obj")
+    pv_mesh = pv.from_meshio(tmp_mesh.obj)
 
     print("Showing plot")
     point_coordinates = get_point_coordinates(vertices, triangles, point_translations, point_triangle_ids)

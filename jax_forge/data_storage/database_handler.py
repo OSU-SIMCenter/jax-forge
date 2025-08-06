@@ -731,7 +731,7 @@ if __name__ == "__main__":
     # path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-30-2025/crossq_03-30-2025-database_backup.db"
     db_path = get_jaxforge_root() / "data_storage" / "database.db"
 
-    db = DBMS(db_path=db_path,new=False)
+    db = DBMS(db_path=db_path,new=True)
     db.remove_empty()
     for series in db.get_series_ids():
         print(series, len(db.get_strikes_by_series(series)))

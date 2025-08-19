@@ -1,7 +1,7 @@
 import numpy as onp
-import petsc4py
-petsc4py.init()
-from petsc4py import PETSc
+# import petsc4py
+# petsc4py.init()
+# from petsc4py import PETSc
 
 n = 10 # Size of vector
 x = PETSc.Vec().createSeq(n) # Faster way to create a sequential vector.

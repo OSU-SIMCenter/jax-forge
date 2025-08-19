@@ -240,7 +240,7 @@ class ThermalMechanicalSim:
         # solver_options = {'petsc_solver': {}, 'initial_guess': initial_guess}
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = self.solver(problem, solver_options)
-        print(res_val)
+        # print(res_val)
 
         if len(self.presses) > 0:
             updated_points = problem.mesh[0].points + sol_list[0]

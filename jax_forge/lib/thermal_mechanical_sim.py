@@ -200,7 +200,7 @@ class ThermalMechanicalSim:
                         press.update()
                     if save_path:
                         save_sol(problem.fes[0],sol_list[0],save_path)
-                        save_path_temp = "/".join(save_path.split("/")[:-1])+"/temperature/"+f"t_{self.step+1:03d}.vtu"
+                        save_path_temp = os.path.join(os.path.dirname(save_path), "temperature", f"t_{self.step+1:03d}.vtu")
                         save_sol(problem.fes[1],sol_list[1],save_path_temp)
                     self.step += 1
                     self.stress_fields.extend(self.problem.internal_vars[3].flatten().tolist())

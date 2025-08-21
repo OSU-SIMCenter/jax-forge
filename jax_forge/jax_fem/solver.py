@@ -12,8 +12,14 @@ config.update("jax_enable_x64", True)
 
 
 try:
+    import os
+    dlls=(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\bin\x64",
+          r"C:\Users\banko\Documents\GitHub\amgx\build\Release")
+    for p in dlls: os.add_dll_directory(p)
     import pyamgx
     PYAMGX_AVAILABLE = True
+    import tempfile
+    import json
 except ImportError:
     PYAMGX_AVAILABLE = False
     logger.info("pyamgx not installed. AMGX solver disabled.")
@@ -92,78 +98,99 @@ def petsc_solve(A, b, ksp_type, pc_type):
 
     return x.getArray()
 
-def AMGX_solve_host(A, x, b):
-    dtype, shape = b.dtype, b.shape
-    A = scipy.sparse.csr_matrix((A.data, (A.indices[:, 0], A.indices[:, 1])), shape=A.shape)
-    b = onp.array(b)
-    x_guess = onp.array(x)
-    # setup AmgX solver
-    # Initialize PyAMGX
-    pyamgx.initialize()
-    ## For solver options: https://github.com/NVIDIA/AMGX/tree/main/src/configs
-    # Create resources
-    cfg = pyamgx.Config().create_from_dict({
-         "config_version": 2,
-        "determinism_flag": 1,
-        "exception_handling": 1,
-        "solver": {
-            "solver": "BICGSTAB",  # "CG", BICGSTAB
-            #change to PBICGSTAB to use preconditioners
-            "use_scalar_norm": 1,
-            "norm": "L2",
-            "tolerance": 1e-10,
-            "monitor_residual": 1,
-            "max_iters": 10000,
-            "convergence": "ABSOLUTE",  # RELATIVE_INI_CORE
-            "monitor_residual": 1,
-            # "print_solve_stats": 1,
-            "preconditioner": { 
-                "scope": "amg",
-                "solver": "AMG",
-                "algorithm": "CLASSICAL",
-                "smoother": "JACOBI",
-                "cycle": "V",
-                "max_levels": 10,
-                "max_iters": 2
-            }
+# --- Optimal General-Purpose Configuration ---
+# This configuration is a strong starting point for general, unsymmetric systems.
+# It prioritizes a fast AMG setup (Aggregation) with a robust solver (BiCGSTAB).
+OPTIMAL_CFG = {
+    "config_version": 2,
+    "solver": {
+        "solver": "BICGSTAB",
+        "tolerance": 1e-9,
+        "max_iters": 2000,
+        "convergence": "RELATIVE_TOL", # More robust than ABSOLUTE for varied systems
+        "monitor_residual": 1,
+        "preconditioner": {
+            "solver": "AMG",
+            "algorithm": "AGGREGATION", # Faster setup than CLASSICAL
+            "smoother": "JACOBI_L1",    # Robust and parallel-friendly
+            "cycle": "V"
         }
-    })
+    }
+}
 
+def amgx_solver_setup(cfg_dict=OPTIMAL_CFG):
+    """
+    Performs the expensive, one-time setup for the AMGX solver.
+    Call this function once and reuse its output for many solves.
+    """
+    cfg = pyamgx.Config().create_from_dict(cfg_dict)
     resources = pyamgx.Resources().create_simple(cfg)
     solver = pyamgx.Solver().create(resources, cfg)
-    # Create matrix and vector objects
-    A_amg = pyamgx.Matrix().create(resources)
+    matrix = pyamgx.Matrix().create(resources)
+    
+    # The setup call pre-allocates memory based on the matrix structure.
+    # It's essential for the "solve" step.
+    solver.setup(matrix)
+    
+    return resources, solver, matrix
+pyamgx.initialize()
+AMGX_RESOURCES, AMGX_SOLVER, AMGX_MATRIX = amgx_solver_setup()
+def finalize_amgx():
+    AMGX_MATRIX.destroy();AMGX_SOLVER.destroy();AMGX_RESOURCES.destroy()
+    pyamgx.finalize()
+import atexit
+atexit.register(finalize_amgx)
+
+def AMGX_solve_host(A, b, x0=None, solver=AMGX_SOLVER, matrix=AMGX_MATRIX):
+    """
+    Performs a single, fast linear solve using pre-initialized objects.
+
+    Args:
+        solver (pyamgx.Solver): The pre-initialized solver from amgx_solver_setup.
+        matrix (pyamgx.Matrix): The pre-initialized matrix from amgx_solver_setup.
+        A (scipy.sparse.csr_matrix): The system matrix (values can change).
+        b (numpy.ndarray): The right-hand side vector.
+        x0 (numpy.ndarray, optional): The initial guess. Defaults to zeros.
+    """
+    # --- 1. Prepare Data ---
+    # Ensure matrix data is float64 and indices are int32 for AMGX compatibility.
+    if A.dtype != 'float64': A = A.astype(onp.float64)
+    if A.indices.dtype != 'int32': A.indices = A.indices.astype(onp.int32)
+    if A.indptr.dtype != 'int32': A.indptr = A.indptr.astype(onp.int32)
+
+    b_flat = b.astype(onp.float64).ravel()
+    x_flat = onp.zeros_like(b_flat) if x0 is None else x0.astype(onp.float64).ravel()
+
+    # --- 2. Upload Data & Solve ---
+    # Get the parent resource object from the solver
+    resources = solver.get_resources()
+    
+    # Create lightweight vector wrappers
     b_amg = pyamgx.Vector().create(resources)
     x_amg = pyamgx.Vector().create(resources)
-    # ======
-    # Upload data to PyAMGX objects
-    A_amg.upload_CSR(A)
-    b_amg.upload(b)
-    x_amg.upload(x_guess)
-    # logger.debug(f"Setting up the AMGx solver...")
-    solver.setup(A_amg)
+    
+    # Upload data to the GPU
+    matrix.upload_CSR(A)
+    b_amg.upload(b_flat)
+    x_amg.upload(x_flat)
+    
+    # Solve the system (uses the pre-computed preconditioner)
     solver.solve(b_amg, x_amg)
-    # Download the result
+
+    # --- 3. Download Result & Cleanup ---
     result = x_amg.download()
-    # Cleanup
-    x_amg.destroy()
     b_amg.destroy()
-    A_amg.destroy()
-    solver.destroy()
-    cfg.destroy()
-    resources.destroy()
-    # Finalize PyAMGX
-    pyamgx.finalize()
-    logger.info(f'AMGX Solver - Finished solving, linear solve res = {np.linalg.norm(A @ result - b)}')
-    return result.astype(dtype).reshape(shape)
+    x_amg.destroy()
+    
+    return result.reshape(b.shape)
 
 def AMGX_solve(A, b, x0):
     if not PYAMGX_AVAILABLE:
         raise RuntimeError("AMGX disabled: 'pyamgx' not installed")
 
     result_shape = jax.ShapeDtypeStruct(b.shape, b.dtype)
-    return jax.pure_callback(AMGX_solve_host, result_shape, A,x0,b)
-
+    # return jax.pure_callback(AMGX_solve_host, result_shape, A,x0,b)
+    return AMGX_solve_host(A, x0, b)
 
 def linear_solver(A, b, x0, solver_options):
     # If user does not specify any solver, set jax_solver as the default one.
@@ -360,12 +387,18 @@ def get_A(problem):
         shape=(problem.num_total_dofs_all_vars, problem.num_total_dofs_all_vars))
     # logger.info(f"Global sparse matrix takes about {A_sp_scipy.data.shape[0]*8*3/2**30} G memory to store.")
 
+    # A = PETSc.Mat().createAIJ(size=A_sp_scipy.shape, 
+    #                           csr=(A_sp_scipy.indptr.astype(PETSc.IntType, copy=False),
+    #                                A_sp_scipy.indices.astype(PETSc.IntType, copy=False), 
+    #                                A_sp_scipy.data))
+
     for ind, fe in enumerate(problem.fes):
         for i in range(len(fe.node_inds_list)):
             row_inds = onp.array(fe.node_inds_list[i] * fe.vec + fe.vec_inds_list[i] + problem.offset[ind], dtype=onp.int32)
             for row_ind in row_inds:
                 A_sp_scipy.data[A_sp_scipy.indptr[row_ind]: A_sp_scipy.indptr[row_ind + 1]] = 0.
                 A_sp_scipy[row_ind, row_ind] = 1.
+            # A.zeroRows(row_inds)
 
     # Linear multipoint constraints
     # if hasattr(problem, 'P_mat'):

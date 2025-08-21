@@ -83,7 +83,8 @@ class SimulationHandler:
         #         'ksp_monitor': None
         #     }
         # }
-        solver_options = {'jax_solver': {'precond': True}}
+        # solver_options = {'jax_solver': {'precond': True}}
+        solver_options = {'amgx_solver':{}}
         points = self.mesh.vtk.points
         pbcs = self.get_custom_plasticity_dirichlet_bc_info()
         tbcs = self.get_custom_thermal_dirichlet_bc_info(bounds=[-100,100])

@@ -12,7 +12,7 @@ dependencies:
   - pyfiglet==0.8.post1
   - shapely==2.0.6
   - mpi4py==4.0.1
-  - fenics-basix==0.6.0 # (pip install fenics-basix==0.9.0 on Windows)
+  - fenics-basix # (originally used v0.6.0, doesn't work on windows, may need to freeze version at 0.9.0)
   - pyvista==0.44.2
   - imageio==2.36.1
   - trame==3.7.6

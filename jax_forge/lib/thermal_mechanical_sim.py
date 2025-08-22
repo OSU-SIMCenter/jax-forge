@@ -236,8 +236,8 @@ class ThermalMechanicalSim:
         #     'initial_guess': initial_guess
         # }
         # solver_options = {'petsc_solver': {'ksp_type': 'bcgsl', 'pc_type': 'ilu'}, 'initial_guess': initial_guess}
-        # solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
-        solver_options = {"amgx_solver":{}, 'initial_guess': initial_guess}
+        solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
+        # solver_options = {"amgx_solver":{}, 'initial_guess': initial_guess}
         sol_list, res_val = self.solver(problem, solver_options)
         # print(res_val)
 

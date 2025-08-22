@@ -300,7 +300,7 @@ class SimulationHandler:
                 if isinstance(self.problem, ThermalMechanical): simulation.update_timestep(time_step)
                 continue
             # handle simulation results
-            if res_val >= 0.05:
+            if res_val >= 0.3:
                 print("SIMULATION BLEW UP")
                 if res_count > 9:
                     break
@@ -309,7 +309,7 @@ class SimulationHandler:
             else:
                 press_force = abs(sum(simulation.press_forces)/len(simulation.press_forces))
                 max_press_force = max(max_press_force,press_force)
-                if press_force > 0.7:
+                if press_force > 2.0:
                     print("MAX FORCE EXCEEDED")
                     if succeeded: break
                     exceeded = True
@@ -371,7 +371,7 @@ class SimulationHandler:
             "Triangles": result_surface_mesh["Triangles"],
             "Steps": displacements,
             "Temperatures": surface_temperature_field if isinstance(self.problem, ThermalMechanical) else [],
-            "Pressure": max(min(100*max_press_force/0.7,100.),0.), # my stand in pressure value goes from 0 to 100
+            "Pressure": max(min(100*max_press_force/2.0,100.),0.), # my stand in pressure value goes from 0 to 100
                             # feel free to change this, but message Jonah if you do
             "StressField": simulation.stress_fields if isinstance(self.problem, ThermalMechanical) else [],
         }
@@ -465,7 +465,7 @@ class SimulationHandler:
                 simulation.update_timestep(step_size)
                 continue
             # handle simulation results
-            if res_val >= 0.05:
+            if res_val >= 0.3:
                 if res_count > 9:
                     break
                 res_count += 1

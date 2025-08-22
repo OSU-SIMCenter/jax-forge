@@ -9,11 +9,17 @@ from jax_forge.jax_fem.problem import Problem
 # modulus_temps =     np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100])-20.
 # modulus_reducs =    np.array([1.00, 0.98, 0.95, 0.91, 0.85, 0.78, 0.70, 0.60, 0.45, 0.30, 0.15, 0.07])
 
-yield_stress_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100]) - 20.
-yield_stress_reducs = np.array([1.00, 0.96, 0.88, 0.75, 0.60, 0.43, 0.35, 0.20, 0.08, 0.02, 0.0035, 0.003])
+# yield_stress_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100]) - 20.
+# yield_stress_reducs = np.array([1.00, 0.96, 0.88, 0.75, 0.60, 0.43, 0.35, 0.20, 0.08, 0.02, 0.0035, 0.003])
 
-modulus_temps = yield_stress_temps.copy()
-modulus_reducs = np.array([1.00, 0.985, 0.96, 0.89, 0.78, 0.60, 0.50, 0.30, 0.12, 0.04, 0.01, 0.01])
+# modulus_temps = yield_stress_temps.copy()
+# modulus_reducs = np.array([1.00, 0.985, 0.96, 0.89, 0.78, 0.60, 0.50, 0.30, 0.12, 0.04, 0.01, 0.01])
+
+yield_stress_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
+yield_stress_reducs = np.array([210, 200, 185, 170, 160, 145, 130, 110, 75, 40, 20, 10, 5, 2, 1])/210.
+
+modulus_temps = np.array([20, 90, 150, 200, 260, 320, 370, 430, 480, 540, 590, 650, 700, 760, 820, 900, 1000, 1100, 1200, 1300, 1400])
+modulus_reducs = np.array([195, 194, 189, 185, 181, 176, 172, 164, 162, 157, 153, 148, 143, 137, 131, 125, 115, 100, 80, 50, 20])/195.
 
 # Define the coupling problems.
 class ThermalMechanical(Problem):

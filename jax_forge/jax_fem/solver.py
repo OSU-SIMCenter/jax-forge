@@ -10,20 +10,18 @@ from jax_forge.jax_fem import logger
 from jax import config
 config.update("jax_enable_x64", True)
 
-
-try:
-    import os
-    dlls=(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\bin\x64",
-          r"C:\Users\banko\Documents\GitHub\amgx\build\Release")
-    for p in dlls: os.add_dll_directory(p)
-    import pyamgx
-    PYAMGX_AVAILABLE = True
-    import tempfile
-    import json
-except ImportError:
-    PYAMGX_AVAILABLE = False
-    logger.info("pyamgx not installed. AMGX solver disabled.")
-
+# try:
+#     import os
+#     dlls=(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\bin\x64",
+#           r"C:\Users\banko\Documents\GitHub\amgx\build\Release")
+#     for p in dlls: os.add_dll_directory(p)
+#     import pyamgx
+#     PYAMGX_AVAILABLE = True
+#     import tempfile
+#     import json
+# except ImportError:
+#     PYAMGX_AVAILABLE = False
+#     logger.info("pyamgx not installed. AMGX solver disabled.")
 
 ################################################################################
 # JAX solver or scipy solver or PETSc solver
@@ -98,130 +96,133 @@ def petsc_solve(A, b, ksp_type, pc_type):
 
     return x.getArray()
 
-# --- Configuration Dictionaries ---
-# For general-purpose, unsymmetric systems
-OPTIMAL_CFG = {
-    "config_version": 2,
-    "solver": {
-        "solver": "BICGSTAB", "tolerance": 1e-6, "max_iters": 2000,
-        "convergence": "ABSOLUTE", "monitor_residual": 1,
-        "preconditioner": {
-            "solver": "AMG", "algorithm": "AGGREGATION",
-            "smoother": "JACOBI_L1", "cycle": "V"
-        }
-    }
-}
-# Optimized for Symmetric Positive-Definite (SPD) systems
-SPD_CFG = {
-    "config_version": 2,
-    "solver": {
-        "solver": "CG", "tolerance": 1e-6, "max_iters": 2000,
-        "convergence": "ABSOLUTE", "monitor_residual": 1,
-        "preconditioner": {
-            "solver": "AMG", "algorithm": "AGGREGATION",
-            "smoother": "JACOBI_L1", "cycle": "V"
-        }
-    }
-}
-# Optimized for general Symmetric (Indefinite) systems
-SYM_CFG = {
-    "config_version": 2,
-    "solver": {
-        "solver": "BICGSTAB", "tolerance": 1e-6, "max_iters": 2000,
-        "convergence": "ABSOLUTE", "monitor_residual": 1,
-        "preconditioner": {
-            "solver": "AMG", "algorithm": "AGGREGATION",
-            "smoother": "JACOBI_L1", "cycle": "V"
-        }
-    }
-}
-# Jaxfem config
-JAXFEM_CFG = {
-    "config_version": 2,
-    "determinism_flag": 1,
-    "exception_handling": 1,
-    "solver": {
-        "solver": "BICGSTAB",  # "CG", BICGSTAB
-        # change to PBICGSTAB to use preconditioners
-        "use_scalar_norm": 1,
-        "norm": "L2",
-        "tolerance": 1e-6,
-        "monitor_residual": 1,
-        "max_iters": 2000,
-        "convergence": "ABSOLUTE",  # RELATIVE_INI_CORE
-        "monitor_residual": 1,
-        # "print_solve_stats": 1,
-        "preconditioner": {
-            "scope": "amg",
-            "solver": "AMG",
-            "algorithm": "CLASSICAL",
-            "smoother": "JACOBI",
-            "cycle": "V",
-            "max_levels": 10,
-            "max_iters": 2
-        }
-    }
-}
+# # --- Configuration Dictionaries ---
+# # For general-purpose, unsymmetric systems
+# OPTIMAL_CFG = {
+#     "config_version": 2,
+#     "solver": {
+#         "solver": "BICGSTAB", "tolerance": 1e-6, "max_iters": 2000,
+#         "convergence": "ABSOLUTE", "monitor_residual": 1,
+#         "preconditioner": {
+#             "solver": "AMG", "algorithm": "AGGREGATION",
+#             "smoother": "JACOBI_L1", "cycle": "V"
+#         }
+#     }
+# }
+# # Optimized for Symmetric Positive-Definite (SPD) systems
+# SPD_CFG = {
+#     "config_version": 2,
+#     "solver": {
+#         "solver": "CG", "tolerance": 1e-6, "max_iters": 2000,
+#         "convergence": "ABSOLUTE", "monitor_residual": 1,
+#         "preconditioner": {
+#             "solver": "AMG", "algorithm": "AGGREGATION",
+#             "smoother": "JACOBI_L1", "cycle": "V"
+#         }
+#     }
+# }
+# # Optimized for general Symmetric (Indefinite) systems
+# SYM_CFG = {
+#     "config_version": 2,
+#     "solver": {
+#         "solver": "BICGSTAB", "tolerance": 1e-6, "max_iters": 2000,
+#         "convergence": "ABSOLUTE", "monitor_residual": 1,
+#         "preconditioner": {
+#             "solver": "AMG", "algorithm": "AGGREGATION",
+#             "smoother": "JACOBI_L1", "cycle": "V"
+#         }
+#     }
+# }
+# # Jaxfem config
+# JAXFEM_CFG = {
+#     "config_version": 2,
+#     "determinism_flag": 1,
+#     "exception_handling": 1,
+#     "solver": {
+#         "solver": "BICGSTAB",  # "CG", BICGSTAB
+#         # change to PBICGSTAB to use preconditioners
+#         "use_scalar_norm": 1,
+#         "norm": "L2",
+#         "tolerance": 1e-6,
+#         "monitor_residual": 1,
+#         "max_iters": 2000,
+#         "convergence": "ABSOLUTE",  # RELATIVE_INI_CORE
+#         "monitor_residual": 1,
+#         # "print_solve_stats": 1,
+#         "preconditioner": {
+#             "scope": "amg",
+#             "solver": "AMG",
+#             "algorithm": "CLASSICAL",
+#             "smoother": "JACOBI",
+#             "cycle": "V",
+#             "max_levels": 10,
+#             "max_iters": 2
+#         }
+#     }
+# }
 
-# --- Core Functions ---
-def amgx_solver_setup(cfg_dict=OPTIMAL_CFG):
-    """Performs the expensive, one-time setup for the AMGX solver."""
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
-        json.dump(cfg_dict, f)
-        tmp_path = f.name
+# # --- Core Functions ---
+# def amgx_solver_setup(cfg_dict=OPTIMAL_CFG):
+#     """Performs the expensive, one-time setup for the AMGX solver."""
+#     with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
+#         json.dump(cfg_dict, f)
+#         tmp_path = f.name
     
-    cfg = pyamgx.Config().create_from_file(tmp_path)
-    os.remove(tmp_path)
+#     cfg = pyamgx.Config().create_from_file(tmp_path)
+#     os.remove(tmp_path)
 
-    resources = pyamgx.Resources().create_simple(cfg)
-    solver = pyamgx.Solver().create(resources, cfg)
-    matrix = pyamgx.Matrix().create(resources)
+#     resources = pyamgx.Resources().create_simple(cfg)
+#     solver = pyamgx.Solver().create(resources, cfg)
+#     matrix = pyamgx.Matrix().create(resources)
     
-    return resources, solver, matrix
-pyamgx.initialize()
-AMGX_RESOURCES, AMGX_SOLVER, AMGX_MATRIX = amgx_solver_setup()
-def finalize_amgx():
-    AMGX_MATRIX.destroy();AMGX_SOLVER.destroy();AMGX_RESOURCES.destroy()
-    pyamgx.finalize()
-import atexit
-atexit.register(finalize_amgx)
+#     return resources, solver, matrix
+# pyamgx.initialize()
+# AMGX_RESOURCES, AMGX_SOLVER, AMGX_MATRIX = amgx_solver_setup()
+# def finalize_amgx():
+#     AMGX_MATRIX.destroy();AMGX_SOLVER.destroy();AMGX_RESOURCES.destroy()
+#     pyamgx.finalize()
+# import atexit
+# atexit.register(finalize_amgx)
 
-def AMGX_solve_host(A, x0, b, solver=AMGX_SOLVER, matrix=AMGX_MATRIX, resources=AMGX_RESOURCES):
-    """Performs a single, fast linear solve using pre-initialized objects."""
-    # Preserve original dtype & shape
-    orig_dtype, orig_shape = b.dtype, b.shape
+# def AMGX_solve_host(A, x0, b, solver=AMGX_SOLVER, matrix=AMGX_MATRIX, resources=AMGX_RESOURCES):
+#     """Performs a single, fast linear solve using pre-initialized objects."""
+#     # Preserve original dtype & shape
+#     orig_dtype, orig_shape = b.dtype, b.shape
 
-    # Convert to proper CSR format with correct dtypes
-    A_csr = scipy.sparse.csr_matrix(A, dtype=onp.float64)
-    A_csr.indices = A_csr.indices.astype(onp.int32)
-    A_csr.indptr = A_csr.indptr.astype(onp.int32)
+#     # Convert to proper CSR format with correct dtypes
+#     A_csr = scipy.sparse.csr_matrix(A, dtype=onp.float64)
+#     A_csr.indices = A_csr.indices.astype(onp.int32)
+#     A_csr.indptr = A_csr.indptr.astype(onp.int32)
 
-    b_flat = onp.array(b, dtype=onp.float64).ravel()
-    x0_flat = onp.array(x0, dtype=onp.float64).ravel()
+#     b_flat = onp.array(b, dtype=onp.float64).ravel()
+#     x0_flat = onp.array(x0, dtype=onp.float64).ravel()
 
-    b_amg = pyamgx.Vector().create(resources)
-    x_amg = pyamgx.Vector().create(resources)
+#     b_amg = pyamgx.Vector().create(resources)
+#     x_amg = pyamgx.Vector().create(resources)
     
-    matrix.upload_CSR(A_csr)
-    b_amg.upload(b_flat)
-    x_amg.upload(x0_flat)
+#     matrix.upload_CSR(A_csr)
+#     b_amg.upload(b_flat)
+#     x_amg.upload(x0_flat)
     
-    solver.setup(matrix)  # Setup solver with actual matrix data
-    solver.solve(b_amg, x_amg)
+#     solver.setup(matrix)  # Setup solver with actual matrix data
+#     solver.solve(b_amg, x_amg)
 
-    result = x_amg.download()
-    b_amg.destroy()
-    x_amg.destroy()
+#     result = x_amg.download()
+#     b_amg.destroy()
+#     x_amg.destroy()
     
-    return result.astype(orig_dtype).reshape(orig_shape)
+#     return result.astype(orig_dtype).reshape(orig_shape)
+
+# def AMGX_solve(A, b, x0):
+#     if not PYAMGX_AVAILABLE:
+#         raise RuntimeError("AMGX disabled: 'pyamgx' not installed")
+
+#     result_shape = jax.ShapeDtypeStruct(b.shape, b.dtype)
+#     # return jax.pure_callback(AMGX_solve_host, result_shape, A,x0,b)
+#     return AMGX_solve_host(A, x0, b)
 
 def AMGX_solve(A, b, x0):
-    if not PYAMGX_AVAILABLE:
-        raise RuntimeError("AMGX disabled: 'pyamgx' not installed")
-
-    result_shape = jax.ShapeDtypeStruct(b.shape, b.dtype)
-    # return jax.pure_callback(AMGX_solve_host, result_shape, A,x0,b)
-    return AMGX_solve_host(A, x0, b)
+    pass
 
 def linear_solver(A, b, x0, solver_options):
     # If user does not specify any solver, set jax_solver as the default one.

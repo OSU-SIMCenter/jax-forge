@@ -103,7 +103,7 @@ def petsc_solve(A, b, ksp_type, pc_type):
 OPTIMAL_CFG = {
     "config_version": 2,
     "solver": {
-        "solver": "BICGSTAB", "tolerance": 1e-9, "max_iters": 2000,
+        "solver": "BICGSTAB", "tolerance": 1e-6, "max_iters": 2000,
         "convergence": "ABSOLUTE", "monitor_residual": 1,
         "preconditioner": {
             "solver": "AMG", "algorithm": "AGGREGATION",
@@ -115,7 +115,7 @@ OPTIMAL_CFG = {
 SPD_CFG = {
     "config_version": 2,
     "solver": {
-        "solver": "CG", "tolerance": 1e-9, "max_iters": 1000,
+        "solver": "CG", "tolerance": 1e-6, "max_iters": 2000,
         "convergence": "ABSOLUTE", "monitor_residual": 1,
         "preconditioner": {
             "solver": "AMG", "algorithm": "AGGREGATION",
@@ -127,11 +127,38 @@ SPD_CFG = {
 SYM_CFG = {
     "config_version": 2,
     "solver": {
-        "solver": "BICGSTAB", "tolerance": 1e-9, "max_iters": 2000,
+        "solver": "BICGSTAB", "tolerance": 1e-6, "max_iters": 2000,
         "convergence": "ABSOLUTE", "monitor_residual": 1,
         "preconditioner": {
             "solver": "AMG", "algorithm": "AGGREGATION",
             "smoother": "JACOBI_L1", "cycle": "V"
+        }
+    }
+}
+# Jaxfem config
+JAXFEM_CFG = {
+    "config_version": 2,
+    "determinism_flag": 1,
+    "exception_handling": 1,
+    "solver": {
+        "solver": "BICGSTAB",  # "CG", BICGSTAB
+        # change to PBICGSTAB to use preconditioners
+        "use_scalar_norm": 1,
+        "norm": "L2",
+        "tolerance": 1e-6,
+        "monitor_residual": 1,
+        "max_iters": 2000,
+        "convergence": "ABSOLUTE",  # RELATIVE_INI_CORE
+        "monitor_residual": 1,
+        # "print_solve_stats": 1,
+        "preconditioner": {
+            "scope": "amg",
+            "solver": "AMG",
+            "algorithm": "CLASSICAL",
+            "smoother": "JACOBI",
+            "cycle": "V",
+            "max_levels": 10,
+            "max_iters": 2
         }
     }
 }

@@ -98,39 +98,57 @@ def petsc_solve(A, b, ksp_type, pc_type):
 
     return x.getArray()
 
-# --- Optimal General-Purpose Configuration ---
-# This configuration is a strong starting point for general, unsymmetric systems.
-# It prioritizes a fast AMG setup (Aggregation) with a robust solver (BiCGSTAB).
+# --- Configuration Dictionaries ---
+# For general-purpose, unsymmetric systems
 OPTIMAL_CFG = {
     "config_version": 2,
     "solver": {
-        "solver": "BICGSTAB",
-        "tolerance": 1e-9,
-        "max_iters": 2000,
-        "convergence": "RELATIVE_TOL", # More robust than ABSOLUTE for varied systems
-        "monitor_residual": 1,
+        "solver": "BICGSTAB", "tolerance": 1e-9, "max_iters": 2000,
+        "convergence": "ABSOLUTE", "monitor_residual": 1,
         "preconditioner": {
-            "solver": "AMG",
-            "algorithm": "AGGREGATION", # Faster setup than CLASSICAL
-            "smoother": "JACOBI_L1",    # Robust and parallel-friendly
-            "cycle": "V"
+            "solver": "AMG", "algorithm": "AGGREGATION",
+            "smoother": "JACOBI_L1", "cycle": "V"
+        }
+    }
+}
+# Optimized for Symmetric Positive-Definite (SPD) systems
+SPD_CFG = {
+    "config_version": 2,
+    "solver": {
+        "solver": "CG", "tolerance": 1e-9, "max_iters": 1000,
+        "convergence": "ABSOLUTE", "monitor_residual": 1,
+        "preconditioner": {
+            "solver": "AMG", "algorithm": "AGGREGATION",
+            "smoother": "JACOBI_L1", "cycle": "V"
+        }
+    }
+}
+# Optimized for general Symmetric (Indefinite) systems
+SYM_CFG = {
+    "config_version": 2,
+    "solver": {
+        "solver": "BICGSTAB", "tolerance": 1e-9, "max_iters": 2000,
+        "convergence": "ABSOLUTE", "monitor_residual": 1,
+        "preconditioner": {
+            "solver": "AMG", "algorithm": "AGGREGATION",
+            "smoother": "JACOBI_L1", "cycle": "V"
         }
     }
 }
 
+# --- Core Functions ---
 def amgx_solver_setup(cfg_dict=OPTIMAL_CFG):
-    """
-    Performs the expensive, one-time setup for the AMGX solver.
-    Call this function once and reuse its output for many solves.
-    """
-    cfg = pyamgx.Config().create_from_dict(cfg_dict)
+    """Performs the expensive, one-time setup for the AMGX solver."""
+    with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
+        json.dump(cfg_dict, f)
+        tmp_path = f.name
+    
+    cfg = pyamgx.Config().create_from_file(tmp_path)
+    os.remove(tmp_path)
+
     resources = pyamgx.Resources().create_simple(cfg)
     solver = pyamgx.Solver().create(resources, cfg)
     matrix = pyamgx.Matrix().create(resources)
-    
-    # The setup call pre-allocates memory based on the matrix structure.
-    # It's essential for the "solve" step.
-    solver.setup(matrix)
     
     return resources, solver, matrix
 pyamgx.initialize()
@@ -141,48 +159,34 @@ def finalize_amgx():
 import atexit
 atexit.register(finalize_amgx)
 
-def AMGX_solve_host(A, b, x0=None, solver=AMGX_SOLVER, matrix=AMGX_MATRIX):
-    """
-    Performs a single, fast linear solve using pre-initialized objects.
+def AMGX_solve_host(A, x0, b, solver=AMGX_SOLVER, matrix=AMGX_MATRIX, resources=AMGX_RESOURCES):
+    """Performs a single, fast linear solve using pre-initialized objects."""
+    # Preserve original dtype & shape
+    orig_dtype, orig_shape = b.dtype, b.shape
 
-    Args:
-        solver (pyamgx.Solver): The pre-initialized solver from amgx_solver_setup.
-        matrix (pyamgx.Matrix): The pre-initialized matrix from amgx_solver_setup.
-        A (scipy.sparse.csr_matrix): The system matrix (values can change).
-        b (numpy.ndarray): The right-hand side vector.
-        x0 (numpy.ndarray, optional): The initial guess. Defaults to zeros.
-    """
-    # --- 1. Prepare Data ---
-    # Ensure matrix data is float64 and indices are int32 for AMGX compatibility.
-    if A.dtype != 'float64': A = A.astype(onp.float64)
-    if A.indices.dtype != 'int32': A.indices = A.indices.astype(onp.int32)
-    if A.indptr.dtype != 'int32': A.indptr = A.indptr.astype(onp.int32)
+    # Convert to proper CSR format with correct dtypes
+    A_csr = scipy.sparse.csr_matrix(A, dtype=onp.float64)
+    A_csr.indices = A_csr.indices.astype(onp.int32)
+    A_csr.indptr = A_csr.indptr.astype(onp.int32)
 
-    b_flat = b.astype(onp.float64).ravel()
-    x_flat = onp.zeros_like(b_flat) if x0 is None else x0.astype(onp.float64).ravel()
+    b_flat = onp.array(b, dtype=onp.float64).ravel()
+    x0_flat = onp.array(x0, dtype=onp.float64).ravel()
 
-    # --- 2. Upload Data & Solve ---
-    # Get the parent resource object from the solver
-    resources = solver.get_resources()
-    
-    # Create lightweight vector wrappers
     b_amg = pyamgx.Vector().create(resources)
     x_amg = pyamgx.Vector().create(resources)
     
-    # Upload data to the GPU
-    matrix.upload_CSR(A)
+    matrix.upload_CSR(A_csr)
     b_amg.upload(b_flat)
-    x_amg.upload(x_flat)
+    x_amg.upload(x0_flat)
     
-    # Solve the system (uses the pre-computed preconditioner)
+    solver.setup(matrix)  # Setup solver with actual matrix data
     solver.solve(b_amg, x_amg)
 
-    # --- 3. Download Result & Cleanup ---
     result = x_amg.download()
     b_amg.destroy()
     x_amg.destroy()
     
-    return result.reshape(b.shape)
+    return result.astype(orig_dtype).reshape(orig_shape)
 
 def AMGX_solve(A, b, x0):
     if not PYAMGX_AVAILABLE:

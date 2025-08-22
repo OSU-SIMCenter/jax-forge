@@ -192,7 +192,7 @@ class ThermalMechanicalSim:
                 self.problem.update_stress_strain(self.sol_list)
                 if len(self.presses) > 0:
                     self.press_forces = self.compute_press_forces(self.problem.mesh[0].points + self.sol_list[0])
-                    enough_force = abs(sum(self.press_forces)/len(self.press_forces)) <= 2.0
+                    enough_force = abs(sum(self.press_forces)/len(self.press_forces)) <= 0.9
                 else:
                     enough_force = True
                 if enough_force:

@@ -148,23 +148,27 @@ def execute_runs(db, configs, specific_sequence=None):
                             
                         r = eulerxyz_to_quat(r)
                             
-                        out_mesh = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
-                        final_meshes = sim_handler.get_unity_result()
-                        print(f"translation {t}, rotation{r}, depth {d}")
-                        db.record_strike(list(t), list(r), final_meshes, press_id)
-                        # Update progress after completing a rotation-depth combination
-                        steps_completed += 1
-                        pbar.update(1)
-                        pbar.set_postfix(
-                            {"Combinations": f"{steps_completed}/{total_rotation_depth_steps}", "Position": f"{-t[0]:.2f}"}
-                        )
+                        try:
+                            out_mesh = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
+                            final_meshes = sim_handler.get_unity_result()
+                            print(f"translation {t}, rotation{r}, depth {d}")
+                            
+                            db.record_strike(list(t), list(r), final_meshes, press_id)
+                            # Update progress after completing a rotation-depth combination
+                            steps_completed += 1
+                            pbar.update(1)
+                            pbar.set_postfix(
+                                {"Combinations": f"{steps_completed}/{total_rotation_depth_steps}", "Position": f"{-t[0]:.2f}"}
+                            )
+                        except ValueError: # the noise in the action most likely caused the press to "miss"
+                            continue
             print(f"finished hit for {series_id}")
             mesh_points = sim_handler.mesh.vtk.points
             x_min = np.round(np.min(mesh_points[:, 0], axis=-1), 1)
             x_max = np.round(np.max(mesh_points[:, 0], axis=-1), 1)
 
             # add another hit if 50% of the press would remain on the part
-            if len(translations_queue) == 0 and (x_max + strike_pos) >= press_w * 0.50:  
+            if len(translations_queue) == 0 and (x_max + strike_pos) >= press_w * 0.90:  
                 new_strike_pos = strike_pos + step_size
                 translations_queue.append(new_strike_pos)
                 print(f"Adding strike at x = {new_strike_pos}")
@@ -181,14 +185,15 @@ if __name__ == "__main__":
     config_cog_path = get_jaxforge_root() / "configs" / "cogging.yml"
     with open(config_cog_path, "r") as f:
         configs = yaml.safe_load(f)
-    db_path = get_jaxforge_root() / "data" / "tianhong_dataset.db"
+    db_path = get_jaxforge_root() / "data" / "tianhong_data" /  "tianhong_dataset.db"
     db = DBMS(db_path=db_path,new=False)
-    goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
-    goal_mesh = MeshContainer.from_obj(goal_mesh_path)
+    # goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
+    # goal_mesh = MeshContainer.from_obj(goal_mesh_path)
+    goal_mesh = None
     # pv.start_xvfb()
-    for i in range(1):
-        execute_runs(db,configs,specific_sequence="one_shot_seq",
-                    goal_mesh=goal_mesh,plotting=True, add_noise=False)
+    for i in range(100):
+        execute_runs(db,configs,specific_sequence=None,
+                    goal_mesh=goal_mesh,plotting=False, add_noise=True)
     
     # series_id = "5f662c69-e86a-445e-b619-4cc89b5a55c0"
     # visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/gifs")

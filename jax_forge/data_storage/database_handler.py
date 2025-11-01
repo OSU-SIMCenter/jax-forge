@@ -681,6 +681,38 @@ class DBMS:
         cur = self.conn.cursor()
         cur.execute(query, (series_id,))
         self.conn.commit()
+    
+    def remove_series_outside_timerange(self, start_time, end_time):
+        """
+        Removes all series that are outside the specified timerange.
+        
+        :param start_time: The start of the timerange (timestamp format matching database)
+        :param end_time: The end of the timerange (timestamp format matching database)
+        :return: Number of series removed
+        """
+        self.ensure_connection()
+        
+        # First, get count of series to be deleted for return value
+        count_query = """
+            SELECT COUNT(*) 
+            FROM part_series 
+            WHERE time_start < ? OR time_start > ?
+        """
+        
+        cur = self.conn.cursor()
+        cur.execute(count_query, (start_time, end_time))
+        count_result = cur.fetchone()[0]
+        
+        # Then delete the series outside the timerange
+        delete_query = """
+            DELETE FROM part_series 
+            WHERE time_start < ? OR time_start > ?
+        """
+        
+        cur.execute(delete_query, (start_time, end_time))
+        self.conn.commit()
+        
+        return count_result
 
     def ensure_connection(self):
         """Ensure the database connection is active and valid"""
@@ -721,11 +753,12 @@ class DBMS:
 if __name__ == "__main__":
     # path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-30-2025/crossq_03-30-2025-database_backup.db"
     db_path = get_jaxforge_root() / "data_storage" / "safe_stock_cogging2.db"
-
+    db_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_prefactor-04-13-2025/crossq_prefactor-04-13-2025-database_backup.db"
     db = DBMS(db_path=db_path,new=False)
-    db.remove_empty()
-    for series in db.get_series_ids():
-        print(series, len(db.get_strikes_by_series(series)))
+    db.remove_empty_series()
+    db.remove_empty_strikes()
+    # for series in db.get_series_ids():
+    #     print(series, len(db.get_strikes_by_series(series)))
     # db.create_backup(timestamp=False)
 
     # Note requires series to already be in the database
@@ -734,3 +767,6 @@ if __name__ == "__main__":
     # print(series_ids)
     # strikes = db.get_strikes_by_series(id="444896cc-cb15-4f52-b806-afab77dfd7c6")
     # print(strikes)
+
+    db.remove_series_outside_timerange(start_time="2025-04-19T00:00:00",end_time="2025-04-23T23:59:59")
+

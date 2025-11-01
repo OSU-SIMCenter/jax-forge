@@ -57,29 +57,6 @@ def init_run(db):
 
 
 def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=False, add_noise=False):
-    print(f"Building press with (w x h) {press_info.width, press_info.height}")
-
-    # Next, create a mesh object. #TODO define mesh specs allowed (.stl, .vtk, .json etc.)
-    file_pattern = "**/cylindrical/large.json"
-    files = glob.glob(file_pattern, recursive=True)
-    mesh_path = files[0]
-    with open(mesh_path, "r") as file:
-        gmsh.initialize()
-        gmsh.option.setNumber("General.Verbosity", 0)
-        mesh = MeshContainer(json.load(file), is_surface=True, is_json=True)
-        gmsh.finalize()
-        # Once the part is loaded start a series in the db
-        print("Starting series:", series_id)
-        db.start_series(series_id, file.read(), 0)
-
-    # Last, create a simulation handler
-    sim_handler = SimulationHandler(press_info=press_info, mesh_data=mesh)
-    # length_hits = int(length // press_info.width)
-    # print(f"Starting length of the cylinder is: {length}")
-    return (series_id, sim_handler, press_id)
-
-
-def execute_runs(db, configs, specific_sequence=None):
 
     # Run multiple sequences - different geometries
     keys_to_process = [specific_sequence] if specific_sequence else list(configs.keys())
@@ -187,9 +164,8 @@ if __name__ == "__main__":
         configs = yaml.safe_load(f)
     db_path = get_jaxforge_root() / "data" / "tianhong_data" /  "tianhong_dataset.db"
     db = DBMS(db_path=db_path,new=False)
-    # goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
-    # goal_mesh = MeshContainer.from_obj(goal_mesh_path)
-    goal_mesh = None
+    goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
+    goal_mesh = pv.read_meshio(goal_mesh_path,file_format='obj')
     # pv.start_xvfb()
     for i in range(100):
         execute_runs(db,configs,specific_sequence=None,

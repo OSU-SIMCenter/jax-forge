@@ -1,6 +1,6 @@
 from jax_forge.data_storage.database_handler import DBMS
 
-from jax_forge.lib.utilities import get_jaxforge_root, extract_meshes
+from jax_forge.utils.utils import get_jaxforge_root, extract_meshes
 import pyvista as pv
 import numpy as np
 import os
@@ -208,7 +208,7 @@ def visualize_series_parallel(series_id, db, goal_mesh=None, max_workers=None, o
 
 if __name__ == "__main__":
 
-    from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
+    from jax_forge.utils.utils import get_jaxforge_root,get_project_mesh_dict
     
     root = get_jaxforge_root().parent
     db_path = root / "logs" / "crossq_05-23-2025" / "crossq_05-23-2025-database.db"

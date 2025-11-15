@@ -1,4 +1,4 @@
-import jax_forge.lib.utilities as ju
+import jax_forge.utils.utils as ju
 import logging
 import warnings
 import time

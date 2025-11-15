@@ -3,15 +3,17 @@ from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
 
 from jax_forge.data_storage.series_viewer import visualize_series_parallel
-from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
-from jax_forge.lib.utilities import eulerxyz_to_quat
+from jax_forge.utils.utils import get_jaxforge_root,get_project_mesh_dict
+from jax_forge.utils.utils import eulerxyz_to_quat
 import pyvista as pv
+import gmsh
 import numpy as np
 
 import uuid
 import glob
 import yaml
 import math
+import json
 from tqdm import tqdm
 
 
@@ -56,10 +58,11 @@ def init_run(db):
     return (series_id, sim_handler, press_id, min_safe_x)
 
 
-def execute_runs(db, configs, specific_sequence=None, goal_mesh=None, plotting=False, add_noise=False):
-
+def execute_runs(db, configs, sequence_name=None, goal_mesh=None, plotting=False, add_noise=False):
+  
+ 
     # Run multiple sequences - different geometries
-    keys_to_process = [specific_sequence] if specific_sequence else list(configs.keys())
+    keys_to_process = [sequence_name] if sequence_name else list(configs.keys())
     print(f"Processing the following sequences:{keys_to_process}")
     series_ids = []
     for key in keys_to_process:
@@ -162,13 +165,13 @@ if __name__ == "__main__":
     config_cog_path = get_jaxforge_root() / "configs" / "cogging.yml"
     with open(config_cog_path, "r") as f:
         configs = yaml.safe_load(f)
-    db_path = get_jaxforge_root() / "data" / "tianhong_data" /  "tianhong_dataset.db"
+    db_path = get_jaxforge_root() / "data" / "database.db"
     db = DBMS(db_path=db_path,new=False)
     goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
     goal_mesh = pv.read_meshio(goal_mesh_path,file_format='obj')
     # pv.start_xvfb()
     for i in range(100):
-        execute_runs(db,configs,specific_sequence=None,
+        execute_runs(db,configs,sequence_name=None,
                     goal_mesh=goal_mesh,plotting=False, add_noise=True)
     
     # series_id = "5f662c69-e86a-445e-b619-4cc89b5a55c0"

@@ -6,7 +6,7 @@ from scipy.spatial.transform import Rotation
 import shapely
 from shapely.geometry import Point
 from shapely.geometry.polygon import Polygon
-from jax_forge.lib.utilities import transform_points, untransform_points
+from jax_forge.utils.utils import transform_points, untransform_points
 
 from jax_forge.lib.press_info import PressInfo
 from jax_forge.lib.mesh_container import MeshContainer

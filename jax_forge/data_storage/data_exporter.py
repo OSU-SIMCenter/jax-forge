@@ -1,7 +1,7 @@
 
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.lib.utilities import get_tool_mesh
+from jax_forge.utils.utils import get_tool_mesh
 import csv
 import os
 from pathlib import Path

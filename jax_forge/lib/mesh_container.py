@@ -6,7 +6,7 @@ import numpy as np
 from collections import Counter
 from scipy.spatial import cKDTree
 from pathlib import Path
-from jax_forge.lib.utilities import get_jaxforge_root
+from jax_forge.utils.utils import get_jaxforge_root
 
 
 class MeshContainer:

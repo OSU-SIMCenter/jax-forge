@@ -1,7 +1,7 @@
 from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
+from jax_forge.utils.utils import get_jaxforge_root,get_project_mesh_dict
 
 
 from scipy.spatial.transform import Rotation

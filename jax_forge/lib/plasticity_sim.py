@@ -4,7 +4,7 @@ from jax_forge.jax_fem.utils import save_sol
 import os
 import time
 
-from jax_forge.lib.utilities import get_dirichlet_bc_info
+from jax_forge.utils.utils import get_dirichlet_bc_info
 from jax_forge.lib.press import Press
 from jax_forge.lib.plasticity import Plasticity
 

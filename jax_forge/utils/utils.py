@@ -3,6 +3,7 @@ from scipy.spatial.transform import Rotation
 import pyvista as pv
 import jax.numpy as np
 import numpy as onp
+import math
 import re
 import os
 from typing import Dict, List, Tuple
@@ -70,10 +71,7 @@ def setup_data_dir(outputFolder="data/runs"):
     _, run_path = create_next_run_folder(outputFolder)
     return run_path
 
-
 # -----------------Mesh Handling-----------------#
-
-
 def get_default_meshio_box_mesh(data_dir, ele_type="TET4"):
     return box_mesh_gmsh(
         Nx=4, Ny=4, Nz=4, Lx=2.0, Ly=2.0, Lz=2.0, data_dir=data_dir, ele_type=ele_type
@@ -83,13 +81,11 @@ def convert_meshio_to_jaxfem(meshio_mesh, ele_type="TET4"):
     cell_type = get_meshio_cell_type(ele_type)
     return Mesh(meshio_mesh.points, meshio_mesh.cells_dict[cell_type])
 
-
 def quat_to_eulerxyz(quaternion):
     return Rotation.from_quat(quaternion).as_euler('xyz',degrees=True)
 
 def eulerxyz_to_quat(xyz_degtuple):
     return Rotation.from_euler('xyz',xyz_degtuple,degrees=True).as_quat()
-
 
 def transform_points(points, quaternion, translation_vector):
     return Rotation.from_quat(quaternion).apply(points) + translation_vector
@@ -104,7 +100,6 @@ def check_inside_rect(points, rect_center, rect_size):
             abs(points[:, 1] - rect_center[1]) <= rect_size[1] / 2.0,
         ]
     ).all(axis=0)
-
 
 def check_inside_box(points, box_center, box_size):
     return onp.array(
@@ -171,7 +166,7 @@ def extract_meshes(
     part_meshes = []
     tool_meshes = []
     steps = len(combined_meshes["Steps"])
-    point_arrays = np.array(combined_meshes["Vertices"]).reshape(steps, -1).tolist()
+    point_arrays = onp.array(combined_meshes["Vertices"]).reshape(steps, -1).tolist()
     
     for points_arr in point_arrays:
         mesh = MeshContainer.from_db(vertices=points_arr, 
@@ -186,10 +181,86 @@ def extract_meshes(
         
         tool_meshes.append(planes)
 
-            
-    
     return tool_meshes, part_meshes
 
+def barycentric_sampling(mesh: pv.PolyData, num_points: int, tri_mask: onp.array) -> onp.array:
+    '''Returns a random barycentric point sampling given a triangular surface mesh'''
+    def get_barycentric_points(vertices, triangles, point_translations, point_triangle_ids):
+        points = []
+        for i in range(len(point_triangle_ids)):
+            tri_id = point_triangle_ids[i]
+            idx0, idx1, idx2 = triangles[tri_id]
+            
+            v0 = [vertices[idx0, 0], vertices[idx0, 1], vertices[idx0, 2]]
+            v1 = [vertices[idx1, 0], vertices[idx1, 1], vertices[idx1, 2]]
+            v2 = [vertices[idx2, 0], vertices[idx2, 1], vertices[idx2, 2]]
+            
+            r0 = point_translations[i][0]
+            r1 = point_translations[i][1]
+            b0 = 1 - math.sqrt(r0)
+            b1 = math.sqrt(r0) * (1 - r1)
+            b2 = r1 * math.sqrt(r0)
+            
+            points.append([b0*v0[0]+b1*v1[0]+b2*v2[0], 
+                          b0*v0[1]+b1*v1[1]+b2*v2[1], 
+                          b0*v0[2]+b1*v1[2]+b2*v2[2]])
+        return onp.array(points)
+    
+    mesh = mesh.compute_cell_sizes() # ensure the mesh has the cell areas
+    triangles = mesh.regular_faces
+    triangle_areas = mesh.cell_data["Area"]
+    points = mesh.points
+    point_translations = [] 
+    point_triangle_ids = []
+    
+    if tri_mask is not None:
+        triangles = triangles[tri_mask]
+        triangle_areas = triangle_areas[tri_mask]
+
+    total_area = onp.sum(triangle_areas)
+
+    num_triangles = len(triangle_areas)
+    assert num_triangles > 0 , "Triangle mask is empty"  
+
+    for i in range(num_triangles): #for each triangle
+        for _ in range(math.floor(triangle_areas[i] / total_area * num_points)): #for each point per triangle
+            
+            point_translations.append([onp.random.random(), onp.random.random()])
+            point_triangle_ids.append(i)
+
+    for i in range(num_points - len(point_translations)):
+        
+        point_translations.append([onp.random.random(), onp.random.random()])
+        point_triangle_ids.append(onp.random.randint(1, num_triangles // 3 - 1) * 3 )
+
+    return(get_barycentric_points(points, triangles, point_translations, point_triangle_ids))
+
+def triangle_mask_from_window(mesh: pv.PolyData, x_center: float, window_length: float, bc_length: float = 0.0) -> np.ndarray:
+    '''
+    Creates a boolean mask for triangles based on their centroid's x-coordinate.
+    
+    Args:
+        mesh: PyVista PolyData mesh
+        x_center: Center of the window
+        window_length: Length of the window
+        bc_length: Additional boundary condition length
+    
+    Returns:
+        Boolean array of shape (n_triangles,) indicating which triangles fall in the window
+    '''
+    # Get triangle centroids
+    triangles = mesh.regular_faces
+    vertices = mesh.points
+    
+    # Calculate centroid x-coordinates for each triangle
+    triangle_centroids_x = onp.mean(vertices[triangles, 0], axis=1)
+    
+    lower_bound = x_center - (window_length / 2 + bc_length / 2)
+    upper_bound = x_center + (window_length / 2 + bc_length / 2)
+    
+    mask = (triangle_centroids_x >= lower_bound) & (triangle_centroids_x <= upper_bound)
+    
+    return mask
 # -----------------Boundary Conditions-----------------#
 
 
@@ -205,7 +276,6 @@ def get_location_function(points, checks):
 
     return location_function
 
-
 def get_value_function(points, displacements, dim):
     points = np.array(points)
     displacements = np.array(displacements)
@@ -219,12 +289,10 @@ def get_value_function(points, displacements, dim):
 
     return value_function
 
-
 def get_dirichlet_bc_info(points, checks, displacements, vecs=[0, 1, 2]):
     location_functions = [get_location_function(points, checks_vec) for checks_vec in checks]
     value_functions = [get_value_function(points, displacements[vec], vec) for vec in vecs]
     return [location_functions, vecs, value_functions]
-
 
 def plot_vertices(mesh, points: List):
     interpolated_vertices = pv.PolyData(points)

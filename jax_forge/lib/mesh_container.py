@@ -16,8 +16,8 @@ class MeshContainer:
     either the surface or volumetric mesh. Conversely, you can also supply meshio representation of
     either. Default for meshio representation is for a volumetric mesh.
 
-    If you supply a meshio representation, make sure to get "is_json" to False.
-    If you supply a surface mesh, make sure to get "is_surface" to True.
+    If you supply a meshio representation, make sure to set "is_json" to False.
+    If you supply a surface mesh, make sure to set "is_surface" to True.
 
     Important: The default be
 

@@ -86,6 +86,7 @@ def RegisterPoints(p1, p2):
 # target based on KDTree
 def FindNeighborPoints(source, target):
     n = source.shape[1]
-    kdt = KDTree(target.T, leaf_size=30, metric='euclidean')
-    index = kdt.query(source.T, k=1, return_distance=False).reshape((n,))
+    kdt = KDTree(target.T, leafsize=30)
+    _, index = kdt.query(source.T, k=1)
+    index = np.array(index).reshape((n,))
     return target[:, index]

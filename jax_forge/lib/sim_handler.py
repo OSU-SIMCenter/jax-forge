@@ -200,7 +200,7 @@ class SimulationHandler:
 
         flattened_vertices = []
         displacements = []
-
+        #TODO - should Press objects be in self.presses so we can access them via sim_handler.presses ?
         presses = [
             Press(self.mesh, translation_vector, quaternion, force, self.press_info),
             Press(self.mesh, translation_vector, quaternion, -force, self.press_info),

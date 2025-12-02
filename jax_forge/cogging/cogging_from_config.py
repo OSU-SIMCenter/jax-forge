@@ -76,7 +76,6 @@ def execute_runs(db, configs, sequence_name=None, goal_mesh=None, plotting=False
         x_max = np.round(np.max(mesh_points[:, 0], axis=-1), 1)
         start_length = abs(x_max - x_min)
 
-
         sequence = configs[key]["position_configs"]
 
         # Calculate initial total deformations
@@ -172,7 +171,7 @@ if __name__ == "__main__":
     # pv.start_xvfb()
     for i in range(100):
         execute_runs(db,configs,sequence_name=None,
-                    goal_mesh=goal_mesh,plotting=False, add_noise=True)
+                    goal_mesh=goal_mesh,plotting=True, add_noise=True)
     
     # series_id = "5f662c69-e86a-445e-b619-4cc89b5a55c0"
     # visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/gifs")

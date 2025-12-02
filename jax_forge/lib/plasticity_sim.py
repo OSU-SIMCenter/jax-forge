@@ -108,7 +108,7 @@ class PlasticitySim:
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = solver(problem, solver_options=solver_options)
 
-        # problem.update_stress_strain(sol_list[0])
+        problem.update_stress_strain(sol_list[0])
         # avg_stress = problem.compute_avg_stress()
         if save_path:
             save_sol(problem.fe, sol_list[0], save_path, presses=self.presses)

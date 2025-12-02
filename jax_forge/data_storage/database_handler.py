@@ -54,7 +54,8 @@ class DBMS:
                     self.current_series = None
                     self.conn = sqlite3.connect(db_path, check_same_thread=True)
                 else:
-                    raise FileNotFoundError(f"Database file not found: {self._db_path}")
+                    raise FileNotFoundError(f"Database file not found: {self._db_path} \n \
+                    If you are creating a new database set the \"new\" flag to True when creating the DBMS class")
         else:
             # Set the default path when db_path is None
             self._db_path = get_jaxforge_root() / "data_storage/database.db"
@@ -81,7 +82,10 @@ class DBMS:
         
         # Check if the database file already exists
         if os.path.exists(self._db_path):
-            raise FileExistsError(f"Database file already exists at {self._db_path}. Aborting to prevent overwriting existing data.")
+            raise FileExistsError(f"Database file already exists at {self._db_path}. \
+                                  Aborting to prevent overwriting existing data.\
+                                  If you want to continue writing to this database set the \"new\" \
+                                  flag to False when creating the DBMS Class")
         
         # Ensure the directory exists
         db_dir = os.path.dirname(self._db_path)

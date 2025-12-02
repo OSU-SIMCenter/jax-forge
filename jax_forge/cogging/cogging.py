@@ -2,9 +2,12 @@ from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
 from jax_forge.utils.utils import get_jaxforge_root,get_project_mesh_dict
+from jax_forge.data_storage.series_viewer import visualize_series_parallel
+
 
 
 from scipy.spatial.transform import Rotation
+import pyvista as pv
 import numpy as np
 import json
 import gmsh
@@ -14,7 +17,7 @@ import yaml
 
 
 
-yaml_path = "jax-forge/configs/cogging.yml"
+yaml_path = get_jaxforge_root() / "configs/cogging.yml"
 
 with open(yaml_path, "r") as f:
     configs = yaml.safe_load(f)
@@ -47,6 +50,7 @@ sim_handler = SimulationHandler(press_info=press_info, mesh_data=proc_mesh)
 
 x_min = np.round(np.min(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
 x_max = np.round(np.max(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
+print(x_min, x_max)
 length = abs(x_max - x_min)
 length_hits = int(length // press_info.width)
 print(f"Starting length of the cylinder is: {length}")
@@ -54,8 +58,9 @@ print(f"Starting length of the cylinder is: {length}")
 # TODO adjust translation vectors after each hit? (after each set of translation hits) to account for deformed length
 # Note this doesn't seem like an issue for now
 # Reverse the translation vectors to start at the "gripped end first"
-translation_vectors = [[x, 0, 0] for x in np.linspace(x_min, x_max - press_info.width, length_hits)][::-1]
+translation_vectors = [[x, 0, 0] for x in np.linspace(-x_min, -(x_max - press_info.width), length_hits)]
 print(f"Performing the following translations in xyz {translation_vectors}")
+# raise()
 # alternating sequence of degrees e.g. 90,45,180,135
 degrees = [90 * (n - 1) for x in range(1, 2) for n in (2 * x + 1, 2 * x)]
 print(f"Performing the following rotations in xyz {[(d, 0, 0) for d in degrees]}")
@@ -77,8 +82,13 @@ for d in depths:
             temperatures = {"temp" : list(np.random.random(size=np.array(final_meshes["Vertices"]).shape))}
             db.record_heating(position=list(t), power=np.random.randint(0,100), duration=np.random.randint(0,100),
                               temperatures=temperatures)
+
             db.record_strike(position=list(t), rotation=list(r), 
                              result=final_meshes, press_id=press_id,
                              temperatures=temperatures)
 # Plot the series using database informtion
-# visualize_series(series_id, db)
+goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
+goal_mesh = pv.read_meshio(goal_mesh_path,file_format='obj')
+pv.start_xvfb() # needed if running without a display server
+visualize_series_parallel(series_id, db, max_workers=24, goal_mesh=goal_mesh, 
+                          out_path=get_jaxforge_root() / "data/gifs")

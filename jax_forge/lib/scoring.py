@@ -1,5 +1,14 @@
+from jax_forge.utils.chamfer import chamfer_distance
 import numpy as np
 
+#---------------POINT BASED REWARDS ------------------------
+
+
+
+def chamfer_reward(curr_array, goal_array):
+    return(-chamfer_distance(curr_array, goal_array))
+
+#---------------VOXEL BASED REWARDS ------------------------
 VOX_IN_PENALTY = 10
 VOX_OUT_PENALTY = 1
 

@@ -1,5 +1,7 @@
 import basix
 import numpy as onp
+import jax.numpy as np
+import jax
 
 from jax_forge.jax_fem import logger
 
@@ -16,7 +18,7 @@ from jax_forge.jax_fem import logger
 #     if ele_type == 'tetrahedron' or ele_type == 'triangle':
 #         return 2 * (dim*(lag_order - 1) - 1)
 
-def get_elements(ele_type):
+def get_elements(ele_type, load_type='edge'):
     """Mesh node ordering is important.
     If the input mesh file is Gmsh .msh or Abaqus .inp, meshio would convert it to
     its own ordering. My experience shows that meshio ordering is the same as Abaqus.
@@ -29,10 +31,18 @@ def get_elements(ele_type):
     """
     element_family = basix.ElementFamily.P
     if ele_type == 'HEX8':
-        re_order = [0, 1, 3, 2, 4, 5, 7, 6]
+        # re_order = [0, 1, 3, 2, 4, 5, 7, 6]
+        re_order = [0, 4, 6, 2, 1, 5, 7, 3]
         basix_ele = basix.CellType.hexahedron
         basix_face_ele = basix.CellType.quadrilateral
-        gauss_order = 2 # 2x2x2, TODO: is this full integration?
+        gauss_order = 2  # 2x2x2, TODO: is this full integration?
+        degree = 1
+    elif ele_type == 'HEX8R':
+        # re_order = [0, 1, 3, 2, 4, 5, 7, 6]
+        re_order = [0]
+        basix_ele = basix.CellType.hexahedron
+        basix_face_ele = basix.CellType.quadrilateral
+        gauss_order = 1  # reduced integration
         degree = 1
     elif ele_type == 'HEX27':
         print(f"Warning: 27-node hexahedron is rarely used in practice and not recommended.")
@@ -40,32 +50,39 @@ def get_elements(ele_type):
                     17, 10, 12, 15, 14, 22, 23, 21, 24, 20, 25, 26]
         basix_ele = basix.CellType.hexahedron
         basix_face_ele = basix.CellType.quadrilateral
-        gauss_order = 10 # 6x6x6, full integration
+        gauss_order = 10  # 6x6x6, full integration
         degree = 2
     elif ele_type == 'HEX20':
         re_order = [0, 1, 3, 2, 4, 5, 7, 6, 8, 11, 13, 9, 16, 18, 19, 17, 10, 12, 15, 14]
         element_family = basix.ElementFamily.serendipity
         basix_ele = basix.CellType.hexahedron
         basix_face_ele = basix.CellType.quadrilateral
-        gauss_order = 2 # 6x6x6, full integration
+        gauss_order = 2  # 6x6x6, full integration
         degree = 2
     elif ele_type == 'TET4':
         re_order = [0, 1, 2, 3]
         basix_ele = basix.CellType.tetrahedron
         basix_face_ele = basix.CellType.triangle
-        gauss_order = 0 # 1, full integration
+        gauss_order = 0  # 1, full integration
         degree = 1
     elif ele_type == 'TET10':
         re_order = [0, 1, 2, 3, 9, 6, 8, 7, 5, 4]
         basix_ele = basix.CellType.tetrahedron
         basix_face_ele = basix.CellType.triangle
-        gauss_order = 2 # 4, full integration
+        gauss_order = 2  # 4, full integration
         degree = 2
     # TODO: Check if this is correct.
     elif ele_type == 'QUAD4':
         re_order = [0, 1, 3, 2]
+        # re_order = [0, 2, 3, 1]
         basix_ele = basix.CellType.quadrilateral
-        basix_face_ele = basix.CellType.interval
+        # Modification for pressure loads on shell elements
+        # If the load is applied on the face, we need to use the quadrilateral face element
+        # load_type = 'face'
+        if load_type == 'edge':
+            basix_face_ele = basix.CellType.interval
+        elif load_type == 'face':
+            basix_face_ele = basix.CellType.quadrilateral
         gauss_order = 2
         degree = 1
     elif ele_type == 'QUAD8':
@@ -79,13 +96,13 @@ def get_elements(ele_type):
         re_order = [0, 1, 2]
         basix_ele = basix.CellType.triangle
         basix_face_ele = basix.CellType.interval
-        gauss_order = 0 # 1, full integration
+        gauss_order = 0  # 1, full integration
         degree = 1
     elif ele_type == 'TRI6':
         re_order = [0, 1, 2, 5, 3, 4]
         basix_ele = basix.CellType.triangle
         basix_face_ele = basix.CellType.interval
-        gauss_order = 2 # 3, full integration
+        gauss_order = 2  # 3, full integration
         degree = 2
     else:
         raise NotImplementedError
@@ -121,10 +138,89 @@ def get_shape_vals_and_grads(ele_type, gauss_order=None):
     quad_points, weights = basix.make_quadrature(basix_ele, gauss_order)
     element = basix.create_element(element_family, basix_ele, degree)
     vals_and_grads = element.tabulate(1, quad_points)[:, :, re_order, :]
-    shape_values = vals_and_grads[0, :, :, 0]
-    shape_grads_ref = onp.transpose(vals_and_grads[1:, :, :, 0], axes=(1, 2, 0))
+    if ele_type == 'HEX8':
+        shape_values = vals_and_grads[0, :, :, 0][[0, 1, 3, 2, 4, 5, 7, 6]]
+        shape_grads_ref = onp.transpose(vals_and_grads[1:, :, :, 0], axes=(1, 2, 0))[[0, 1, 3, 2, 4, 5, 7, 6]]
+        quad_points_ref = quad_points[[0, 4, 6, 2, 1, 5, 7, 3]]
+    else:
+        shape_values = vals_and_grads[0, :, :, 0]
+        # shape_values2 = onp.transpose(vals_and_grads[0, :, :, 0], axes=(1, 2, 0))
+        shape_grads_ref = onp.transpose(vals_and_grads[1:, :, :, 0], axes=(1, 2, 0))
+        # jax.debug.print("shape_grads_ref: {quad_points}", quad_points=quad_points)
+        quad_points_ref = quad_points#[re_order,:]
+
     logger.debug(f"ele_type = {ele_type}, quad_points.shape = (num_quads, dim) = {quad_points.shape}")
-    return shape_values, shape_grads_ref, weights
+    return shape_values, shape_grads_ref, weights, quad_points_ref
+
+
+def hex_face_shape_vals_grads(face_quad_points):
+    def get_shape_vals(points):
+        N1 = (1 - points[0]) * (1 - points[1]) * (1 - points[2])
+        N2 = (points[0]) * (1 - points[1]) * (1 - points[2])
+        N3 = (points[0]) * (points[1]) * (1 - points[2])
+        N4 = (1 - points[0]) * (points[1]) * (1 - points[2])
+        N5 = (1 - points[0]) * (1 - points[1]) * (points[2])
+        N6 = (points[0]) * (1 - points[1]) * (points[2])
+        N7 = (points[0]) * (points[1]) * (points[2])
+        N8 = (1 - points[0]) * (points[1]) * (points[2])
+        return np.array([N1, N2, N3, N4, N5, N6, N7, N8])
+
+    def get_shape_grad_ref(points):
+        N1 = np.array([-(1 - points[1]) * (1 - points[2]), -(1 - points[0]) * (1 - points[2]),
+                       -(1 - points[1]) * (1 - points[0])])
+        N2 = np.array([(1 - points[1]) * (1 - points[2]), -(points[0]) * (1 - points[2]),
+                       -(1 - points[1]) * (points[0])])
+        N3 = np.array([(points[1]) * (1 - points[2]), (points[0]) * (1 - points[2]),
+                       -(points[1]) * (points[0])])
+        N4 = np.array([-(points[1]) * (1 - points[2]), (1 - points[0]) * (1 - points[2]),
+                       -(1 - points[0]) * (points[1])])
+        # Change made: missing minus sign
+        N5 = np.array([-(points[2]) * (1 - points[1]), -(1 - points[0]) * (points[2]),
+                       (1 - points[0]) * (1 - points[1])])
+        N6 = np.array([(points[2]) * (1 - points[1]), -(points[0]) * (points[2]),
+                       (points[0]) * (1 - points[1])])
+        N7 = np.array([(points[2]) * (points[1]), (points[0]) * (points[2]),
+                       (points[0]) * (points[1])])
+        N8 = np.array([-(points[2]) * (points[1]), (1 - points[0]) * (points[2]),
+                       (1 - points[0]) * (points[1])])
+        return np.array([N1, N2, N3, N4, N5, N6, N7, N8])
+
+    shape_fns = jax.vmap(jax.vmap(get_shape_vals))
+    grad_shape_fns = jax.vmap(jax.vmap(get_shape_grad_ref))
+    shape_vals = shape_fns(face_quad_points)
+    shape_grad_ref = grad_shape_fns(face_quad_points)
+    return shape_vals, shape_grad_ref
+
+
+def get_shape_vals_and_grads_center(ele_type, gauss_order=None):
+    """TODO: Add comments
+
+    Returns
+    -------
+    shape_values: ndarray
+        (8, 8) = (num_quads, num_nodes)
+    shape_grads_ref: ndarray
+        (8, 8, 3) = (num_quads, num_nodes, dim)
+    weights: ndarray
+        (8,) = (num_quads,)
+    """
+    element_family, basix_ele, basix_face_ele, gauss_order_default, degree, re_order = get_elements(ele_type)
+
+    if gauss_order is None:
+        gauss_order = gauss_order_default
+
+    quad_points, weights = basix.make_quadrature(basix_ele, gauss_order)
+    element = basix.create_element(element_family, basix_ele, degree)
+    if quad_points.shape[1]==3:
+        center = onp.repeat(onp.array([[0.5, 0.5, 0.5]]), len(quad_points), axis=0)
+    else:
+        center = onp.repeat(onp.array([[0.5, 0.5]]), len(quad_points), axis=0)
+    vals_and_grads_c = element.tabulate(1, center)[:, :, re_order, :]
+    shape_values_c = vals_and_grads_c[0, :, :, 0]
+    shape_grads_ref_c = onp.transpose(vals_and_grads_c[1:, :, :, 0], axes=(1, 2, 0))
+
+    logger.debug(f"ele_type = {ele_type}, quad_points.shape = (num_quads, dim) = {quad_points.shape}")
+    return shape_values_c,shape_grads_ref_c
 
 
 def get_face_shape_vals_and_grads(ele_type, gauss_order=None):
@@ -157,6 +253,7 @@ def get_face_shape_vals_and_grads(ele_type, gauss_order=None):
     lagrange_map = basix.create_element(basix.ElementFamily.P, basix_face_ele, map_degree)
     values = lagrange_map.tabulate(0, points)[0, :, :, 0]
     vertices = basix.geometry(basix_ele)
+    # physical_coords = vertices[[0, 1, 3, 2, 4, 5, 7, 6]].reshape(1, -1, 3)
     dim = len(vertices[0])
     facets = basix.cell.sub_entity_connectivity(basix_ele)[dim - 1]
     # Map face points
@@ -177,18 +274,34 @@ def get_face_shape_vals_and_grads(ele_type, gauss_order=None):
             size_jacobian = onp.linalg.norm(jacobian)
         else:
             size_jacobian = onp.linalg.norm(onp.cross(jacobian[:, 0], jacobian[:, 1]))
-        face_weights.append(weights*size_jacobian)
+        face_weights.append(weights * size_jacobian)
     face_quad_points = onp.stack(face_quad_points)
+    # print(f'New face points:\n', face_quad_points)
     face_weights = onp.stack(face_weights)
 
     face_normals = basix.cell.facet_outward_normals(basix_ele)
     face_inds = onp.array(face_inds)
-    face_inds = reorder_inds(face_inds, re_order)
+    # print(f'Face inds:\n', face_inds)
     num_faces, num_face_quads, dim = face_quad_points.shape
     element = basix.create_element(element_family, basix_ele, degree)
     vals_and_grads = element.tabulate(1, face_quad_points.reshape(-1, dim))[:, :, re_order, :]
     face_shape_vals = vals_and_grads[0, :, :, 0].reshape(num_faces, num_face_quads, -1)
     face_shape_grads_ref = vals_and_grads[1:, :, :, 0].reshape(dim, num_faces, num_face_quads, -1)
     face_shape_grads_ref = onp.transpose(face_shape_grads_ref, axes=(1, 2, 3, 0))
+    if ele_type == 'HEX8' or ele_type == 'HEX8R':
+        face_inds = reorder_inds(face_inds, [0, 4, 6, 2, 1, 5, 7, 3])
+        face_inds = face_inds[[2, 1, 0, 5, 4, 3]]
+        # face_shape_vals = face_shape_vals[[2, 1, 0, 5, 4, 3]][:, [0, 2, 1, 3]] # correct but not needed
+        # face_shape_grads_ref = face_shape_grads_ref[[2, 1, 0, 5, 4, 3]][:, [0, 2, 1, 3]] # incorrect
+        face_shape_vals_j, face_shape_grads_ref_j = hex_face_shape_vals_grads(face_quad_points)
+        face_shape_vals = onp.array(face_shape_vals_j)
+        face_shape_grads_ref = onp.array(face_shape_grads_ref_j)
+    else:
+        face_inds = reorder_inds(face_inds, re_order)
+    '''
+    surface_points = onp.sum(face_shape_vals[:, :, :, None] * physical_coords[:, None, :, :], axis=2)
+    # print(f'Face inds reshaped:\n', face_inds)
+    print(f'Surface points:\n', surface_points)'''
     logger.debug(f"face_quad_points.shape = (num_faces, num_face_quads, dim) = {face_quad_points.shape}")
+
     return face_shape_vals, face_shape_grads_ref, face_weights, face_normals, face_inds

@@ -212,6 +212,7 @@ if __name__ == "__main__":
     
     root = get_jaxforge_root().parent
     db_path = root / "logs" / "crossq_05-23-2025" / "crossq_05-23-2025-database.db"
+    db_path = '/local/scratch/groves/jax-forgeRL/jax-forge/data/tianhong_data/noisy_cogging.db'
     db = DBMS(db_path=db_path)
     db.remove_empty_series() # clean up the database - this deletes empty entries
     db.remove_empty_strikes()
@@ -223,7 +224,10 @@ if __name__ == "__main__":
     goal_mesh_path = get_project_mesh_dict()["target_rect"].get('obj_path')
     goal_mesh = pv.read_meshio(filename=goal_mesh_path,file_format='obj')
     # series_ids = series_ids[-15:] # OR get a specific series
-    # series_ids = ["72f102a6-9d91-490e-8a81-0c64ef0b9945"] # OR specify series_ids
+    series_ids = ["72f102a6-9d91-490e-8a81-0c64ef0b9945"]
+    series_ids = ["3abff69b-8adf-4ce8-8492-b07325c47861"]
+
+     # OR specify series_ids
     for series_id in series_ids:
         if series_id not in [os.path.splitext(gif)[0] for gif in os.listdir(out_path)]:
             visualize_series_parallel(db=db, series_id=series_id, 

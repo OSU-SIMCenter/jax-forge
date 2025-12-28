@@ -60,7 +60,7 @@ def forgedata_to_jax_action(ForgeSample):
     quaternion = Rotation.from_euler("x", action[1], degrees=True).as_quat()
     return force, translation_vector, quaternion
 
-def meshdata_to_radius(MeshData, x, theta):
+def meshdata_to_radius(MeshData, a_x, a_theta):
     """
     class MeshData(NamedTuple):
         vertices: torch.tensor
@@ -70,10 +70,10 @@ def meshdata_to_radius(MeshData, x, theta):
     x_coords = v[:, 0]
     y_coords = v[:, 1]
     z_coords = v[:, 2]
-    x_mask = np.isclose(x_coords, x, atol=1e-3)
+    x_mask = np.isclose(x_coords, a_x, atol=1e-3)
     
     if not np.any(x_mask):
-        closest_x_val = x_coords[np.argmin(np.abs(x_coords - x))]
+        closest_x_val = x_coords[np.argmin(np.abs(x_coords - a_x))]
         x_mask = x_coords == closest_x_val
 
     slice_y = y_coords[x_mask]
@@ -82,9 +82,9 @@ def meshdata_to_radius(MeshData, x, theta):
     slice_angles = np.degrees(np.arctan2(slice_z, slice_y)) % 360
     slice_radii = np.sqrt(slice_y**2 + slice_z**2)
     
-    theta %= 360
+    a_theta %= 360
     
-    angle_diff = np.abs(slice_angles - theta)
+    angle_diff = np.abs(slice_angles - a_theta)
     angle_diff = np.minimum(angle_diff, 360 - angle_diff)
     
     closest_vertex_idx = np.argmin(angle_diff)
@@ -116,6 +116,14 @@ translation_vectors = [
 ]
 
 timestep = 0
+
+# [dbg]
+print("Calling plotters")
+for i in range(1, len(ds)):
+    ds.plot_state_action(i)
+    # ds.plot_load_stroke(i)
+    # ds.plot_thermal_frame(i)
+print("Done")
 
 for forge_sample in ds:
     d, t, r = forgedata_to_jax_action(forge_sample)

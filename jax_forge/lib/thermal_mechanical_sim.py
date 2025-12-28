@@ -38,7 +38,9 @@ class ThermalMechanicalSim:
             onp.zeros((len(problem.mesh[0].points), problem.vec[0])),
             self.custom_thermal_dirichlet_bc_info[2][0],
         ]
-        self.problem.set_params(self.sol_list)
+        # self.problem.set_params(self.sol_list)
+        self.problem.set_temp_params(self.sol_list)
+
         self.prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
 
         self.solver = solver
@@ -84,25 +86,6 @@ class ThermalMechanicalSim:
         for vec in [0, 1, 2]:
             predicted_displacements[combined_checks[vec], vec] = combined_displacements[vec, combined_checks[vec], vec]
 
-        # print("HERE")
-        # print(combined_checks)
-        # print(combined_displacements)
-
-        # print("COMBINED_CHECKS")
-        # print(combined_checks.shape)
-        # print(onp.sum(combined_checks,axis=1))
-        # any_checks = combined_checks.any(axis=0)
-        # print(onp.sum(any_checks))
-        # print("COMBINED_DISPLACEMENTS")
-        # print(combined_displacements.shape)
-        # print(combined_displacements[combined_checks])
-        # print((combined_displacements-self.sol_list[0])[combined_checks])
-        # print("PREDICTED_DISPLACEMENTS")
-        # print(predicted_displacements.shape)
-        # print(predicted_displacements)
-        # print(predicted_displacements[any_checks])
-        # print((predicted_displacements-self.sol_list[0])[any_checks])
-
         self.checks = combined_checks
 
         return (
@@ -126,15 +109,6 @@ class ThermalMechanicalSim:
 
         predicted_temperature_differences[checks[0]] = temperature_differences[0, checks[0]]
 
-        # print("CHECKS")
-        # print(checks.shape)
-        # print(onp.sum(checks))
-        # print("TEMPERATURE_DIFFS")
-        # print(temperature_differences.shape)
-        # print(temperature_differences[0][checks[0]][...,0])
-        # print("PREDICTED_TEMPERATURE_DIFFS")
-        # print(predicted_temperature_differences.shape)
-        # print(predicted_temperature_differences[...,0])
 
         return (
             get_dirichlet_bc_info(
@@ -142,6 +116,7 @@ class ThermalMechanicalSim:
             ),
             predicted_temperature_differences,
         )
+
 
     def update(
         self, custom_plasticity_dirichlet_bc_info=None, custom_thermal_dirichlet_bc_info=None
@@ -162,9 +137,12 @@ class ThermalMechanicalSim:
                 )
             )
             
-            self.sol_list[1][self.surface_inds] *= 0.98**(self.dt/self.cool_factor)
-            self.sol_list[1][self.checks[0]] *= 0.97**(self.dt/self.cool_factor)
+            ### Hu: Cooling Pre-Correction
+            print("Cooling Pre-Correction...")
+            self.sol_list[1][self.surface_inds] *= 0.98**(self.dt/self.cool_factor)   ### Hu: Surface
+            self.sol_list[1][self.checks[0]] *= 0.97**(self.dt/self.cool_factor)      ### Hu: Heating area
             self.set_temperature_field(self.sol_list[1])
+
 
             if not custom_thermal_dirichlet_bc_info: custom_thermal_dirichlet_bc_info = self.custom_thermal_dirichlet_bc_info
             thermal_dirichlet_bc_info, predicted_temperature_differences = (
@@ -177,6 +155,9 @@ class ThermalMechanicalSim:
             initial_guess = [predicted_displacements, predicted_temperature_differences]
 
             tstart = time.time()
+
+
+            #### Hu: Activation of thermal plasticity 
             problem, sol_list, res_val, avg_stress = self.run_simulation_step(
                 self.problem, dirichlet_bc_info, initial_guess
             )
@@ -188,8 +169,14 @@ class ThermalMechanicalSim:
                 self.sol_list = [onp.array(sol_list[0]), onp.array(sol_list[1])]
                 self.sol_list[1][self.surface_inds] *= 0.99**(self.dt/self.cool_factor)
                 self.sol_list[1][self.checks[0]] *= 0.99**(self.dt/self.cool_factor)
-                self.set_temperature_field(self.sol_list[1])
-                self.problem.update_stress_strain(self.sol_list)
+                # self.set_temperature_field(self.sol_list[1])
+                # self.problem.update_stress_strain(self.sol_list)
+                int_vars = problem.internal_vars
+                scales = np.arange(0.05, 1.02, 0.05)
+                scale = scales[0]   
+                rho_ini = np.array([1.,1.,1.,1.])
+                problem.set_params([int_vars, scale, self.sol_list[0], rho_ini, self.sol_list[1]])
+
                 if len(self.presses) > 0:
                     self.press_forces = self.compute_press_forces(self.problem.mesh[0].points + self.sol_list[0])
                     enough_force = abs(sum(self.press_forces)/len(self.press_forces)) <= 0.9
@@ -199,11 +186,12 @@ class ThermalMechanicalSim:
                     for press in self.presses:
                         press.update()
                     if save_path:
+                        print("Saving sol...", save_path)
                         save_sol(problem.fes[0],sol_list[0],save_path)
                         save_path_temp = os.path.join(os.path.dirname(save_path), "temperature", f"t_{self.step+1:03d}.vtu")
                         save_sol(problem.fes[1],sol_list[1],save_path_temp)
                     self.step += 1
-                    self.stress_fields.extend(self.problem.internal_vars[3].flatten().tolist())
+                    # self.stress_fields.extend(self.problem.internal_vars[3].flatten().tolist())
                 else:
                     self.problem = temp_prob
                     self.sol_list = temp_sol_list
@@ -221,9 +209,23 @@ class ThermalMechanicalSim:
             return 10.
 
     def run_simulation_step(self, problem, dirichlet_bc_info, initial_guess):
-        problem.set_params(self.sol_list)
+        # [F_old, Be_old, alpha_old, shape_grads_center, ugrad0, thetas, T_old, dt]
+        print("Running finite plasticity...")
+        int_vars = problem.internal_vars
+
+        ### Hu: TODO: leave for force boundary conditions
+        scales = np.arange(0.05, 1.02, 0.05)
+        scale = scales[0]   
+        rho_ini = np.array([1.,1.,1.,1.])
+
+
+        prev_sol_list = [onp.copy(self.sol_list[0]), onp.copy(self.sol_list[1])]
+
+
         problem.fes[0].update_Dirichlet_boundary_conditions(dirichlet_bc_info[0])
         problem.fes[1].update_Dirichlet_boundary_conditions(dirichlet_bc_info[1])
+
+        problem.set_params([int_vars, scale, prev_sol_list[0], rho_ini, prev_sol_list[1]])
         # solver_options = {
         #     'petsc_solver': {
         #         'ksp_type': 'gmres',
@@ -235,11 +237,29 @@ class ThermalMechanicalSim:
         #     },
         #     'initial_guess': initial_guess
         # }
-        # solver_options = {'petsc_solver': {'ksp_type': 'bcgsl', 'pc_type': 'ilu'}, 'initial_guess': initial_guess}
-        solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
+        solver_options = {'petsc_solver': {'ksp_type': 'bcgsl', 'pc_type': 'ilu'}, 'initial_guess': initial_guess, 'line_search_flag': True}
+        # solver_options = {'jax_solver': {'precond': True}, 'initial_guess': initial_guess}
         # solver_options = {"amgx_solver":{}, 'initial_guess': initial_guess}
+
         sol_list, res_val = self.solver(problem, solver_options)
-        # print(res_val)
+
+
+        # [F_old, Be_old, alpha_old, shape_grads_center, ugrad0, thetas, T_old, dt]
+        int_vars = problem.internal_vars
+        a1, a2, a3, a4, a5, a6, a7, a8 = int_vars
+        sol_u, sol_T = sol_list
+
+        int_vars_u = problem.update_int_vars_gp(sol_u, int_vars)
+        _, _, _, _, a5_updated, _ = int_vars_u  # ugrad0
+
+        int_vars_copy =(a1, a2, a3, a4, a5_updated, a6, a7, a8)  #a5_updated
+        problem.set_params([int_vars_copy, scale, sol_list[0], rho_ini, sol_list[1]])
+
+
+        # ln_epsilons = problem.compute_log_strain(sol_u, int_vars_copy).mean(axis=1)
+        # sigmas_corr = problem.compute_stress(sol_u, int_vars_copy).mean(axis=1)
+        # von_mises = problem.compute_von_mises(sigmas_corr)
+        # save_sol(problem.fes[0], sol_list[1], vtk_path, point_infos=[('u', sol_list[0])], cell_infos=[('Stress: von Mises', von_mises)])
 
         if len(self.presses) > 0:
             updated_points = problem.mesh[0].points + sol_list[0]
@@ -254,8 +274,11 @@ class ThermalMechanicalSim:
 
     def set_temperature_field(self, temperature_field):
         self.sol_list[1] = temperature_field
-        self.prev_sol_list[1] = onp.copy(temperature_field)
-        self.problem.set_params(self.sol_list)
+        self.prev_sol_list[1] = onp.copy(temperature_field) 
+
+        # self.problem.set_params(self.sol_list)
+        self.problem.set_temp_params(self.sol_list)
+
 
     def compute_nodal_areas(self, mesh_points):
         cell_points = np.take(mesh_points,self.problem.fe_u.cells,axis=0)
@@ -274,7 +297,14 @@ class ThermalMechanicalSim:
         return nodal_areas
     
     def compute_press_forces(self, mesh_points):
-        nodal_stresses = self.problem.compute_nodal_stresses()
+        # nodal_stresses = self.problem.compute_nodal_stresses()
+        sigmas_corr = self.problem.compute_stress(self.sol_list[0], self.problem.internal_vars)
+
+        # print("sigmas_corr", sigmas_corr.shape)
+        # print("num_quads", self.problem.fe_u.num_quads)
+
+        nodal_stresses = self.problem.compute_nodal_stresses(sigmas_corr)
+
         nodal_areas = self.compute_nodal_areas(mesh_points)
         press_forces = []
 

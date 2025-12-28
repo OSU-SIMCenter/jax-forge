@@ -1,8 +1,15 @@
+import os
+os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+
 from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
+# from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
+from jax_forge.utils.utils import get_jaxforge_root, get_project_mesh_dict
 
+from jax_forge.data_storage.series_viewer import visualize_series_parallel
+
+import pyvista as pv
 
 from scipy.spatial.transform import Rotation
 import numpy as np
@@ -14,7 +21,8 @@ import yaml
 
 
 
-yaml_path = "jax-forge/configs/cogging.yml"
+# yaml_path = "jax-forge/configs/cogging.yml"
+yaml_path = get_jaxforge_root() / "configs/cogging.yml"
 
 with open(yaml_path, "r") as f:
     configs = yaml.safe_load(f)
@@ -44,7 +52,7 @@ db.start_series(
     
 # Last, create a simulation handler
 ## SET THERMALMECHANICALCOUPLING TO TRUE
-sim_handler = SimulationHandler(press_info=press_info, mesh_data=proc_mesh, thermalMechanicalCoupling=True)
+sim_handler = SimulationHandler(press_info=press_info, mesh_data=proc_mesh, setup_logging=True, thermalMechanicalCoupling=True)
 
 x_min = np.round(np.min(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
 x_max = np.round(np.max(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
@@ -55,8 +63,10 @@ print(f"Starting length of the cylinder is: {length}")
 # TODO adjust translation vectors after each hit? (after each set of translation hits) to account for deformed length
 # Note this doesn't seem like an issue for now
 # Reverse the translation vectors to start at the "gripped end first"
-translation_vectors = [[x, 0, 0] for x in np.linspace(x_min, x_max - press_info.width, length_hits)][::-1]
+# translation_vectors = [[x, 0, 0] for x in np.linspace(x_min, x_max - press_info.width, length_hits)][::-1]
+translation_vectors = [[x, 0, 0] for x in np.linspace(-x_min, -(x_max - press_info.width), length_hits)]
 print(f"Performing the following translations in xyz {translation_vectors}")
+
 # alternating sequence of degrees e.g. 90,45,180,135
 degrees = [90 * (n - 1) for x in range(1, 2) for n in (2 * x + 1, 2 * x)]
 print(f"Performing the following rotations in xyz {[(d, 0, 0) for d in degrees]}")
@@ -69,10 +79,22 @@ print(f"Performing {total_hits} deformations.")
 #Will use dummy data for now.
 
 #Perform the cogging operation
+operation = 0
+
+
+# depths = [depths[0]]
+# translation_vectors = [translation_vectors[0]]
+# rotations = [rotations[0]]
+
 
 for d in depths:
     for t in translation_vectors:
         for r in rotations:
+            operation = operation + 1
+            print("*************************")
+            print("Operation:", operation)
+            print("Hitting information: d: {0}, t: {1}, r: {2}".format(d, t, r))
+            print("*************************")
             ## IMPORTANT: In order to run the heating simulation you need to set the thermalMechanicalCoupling flag to True in the
             # initialization of the simulation handler
 
@@ -82,6 +104,9 @@ for d in depths:
             # it shifts the heating bounds based on the translation vector, the default center of the heating bounds is set at 0
             # (this can be seen by the bounds being symmetric about 0, -0.5 to 0.5)
             # it SUBTRACTS the x dimension of the translation vector from each bound.
+
+            #### Hu: heating_power - targeted heating detal_T above room temperature
+            print("Execute_simulation_adaptive_step_heating ... ")
             heated_mesh = sim_handler.execute_simulation_adaptive_step_heating(
                 duration=100,
                 quaternion=r,
@@ -90,8 +115,12 @@ for d in depths:
                 heating_bounds=[-0.5,0.5],
                 heating_power=100
             )
+
             # first unity result
+            # print("self.mesh_temperature_field.size", sim_handler.mesh_temperature_field.size) # Hu: 16942
             heated_final_meshes = sim_handler.get_unity_result()
+
+
             # dictionary of list of temperature fields (and time_steps) for each step,
             # same format as mesh points but 1 value per node
             # units are Kelvin (0 is NOT room temperature, 0 is absolute 0)
@@ -99,15 +128,21 @@ for d in depths:
             #    "Times": LIST_OF_TIME_STEPS}
             # If there were no temperature fields it returns {"Temperatures": -1, "Times": -1}
             heating_temperature_result = sim_handler.get_temperature_result()
-            print(heating_temperature_result)
+            # print("heating_temperature_result")
+            # print(type(heating_temperature_result))
+            # print(len(heating_temperature_result))
 
+            print("Execute_simulation_adaptive_step...")
             new_mesh = sim_handler.execute_simulation_adaptive_step(force=d, translation_vector=t, quaternion=r)
             final_meshes = sim_handler.get_unity_result()
             
             # SECOND TEMPERATURE RESULT FROM STRIKE
             strike_temperature_result = sim_handler.get_temperature_result()
-            print("Strike temp:")
-            print(strike_temperature_result)
+            # print("Strike temp:")
+            # print(type(heating_temperature_result))
+            # print(len(heating_temperature_result))
+
+            # print(strike_temperature_result)
 
             heating_temperatures = {"temp" : heating_temperature_result["Temperatures"]}
             strike_temperatures = {"temp": strike_temperature_result["Temperatures"]}
@@ -116,5 +151,12 @@ for d in depths:
             db.record_strike(position=list(t), rotation=list(r), 
                              result=final_meshes, press_id=press_id,
                              temperatures=strike_temperatures)
-# Plot the series using database informtion
-# visualize_series(series_id, db)
+
+
+
+
+# goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
+# goal_mesh = pv.read_meshio(goal_mesh_path,file_format='obj')
+# pv.start_xvfb() # needed if running without a display server
+# visualize_series_parallel(series_id, db, max_workers=24, goal_mesh=goal_mesh, 
+#                           out_path=get_jaxforge_root() / "data/gifs")

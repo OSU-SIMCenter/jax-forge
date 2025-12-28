@@ -5,29 +5,20 @@ import numpy as onp
 from jax.experimental.sparse import BCOO
 import scipy
 import time
-# from petsc4py import PETSc
+from petsc4py import PETSc
+
 from jax_forge.jax_fem import logger
+
 from jax import config
 config.update("jax_enable_x64", True)
 
-# try:
-#     import os
-#     dlls=(r"C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.0\bin\x64",
-#           r"C:\Users\banko\Documents\GitHub\amgx\build\Release")
-#     for p in dlls: os.add_dll_directory(p)
-#     import pyamgx
-#     PYAMGX_AVAILABLE = True
-#     import tempfile
-#     import json
-# except ImportError:
-#     PYAMGX_AVAILABLE = False
-#     logger.info("pyamgx not installed. AMGX solver disabled.")
 
 ################################################################################
 # JAX solver or scipy solver or PETSc solver
 
 def jax_solve(A, b, x0, precond):
     """Solves the equilibrium equation using a JAX solver.
+    Is fully traceable and runs on GPU.
 
     Parameters
     ----------
@@ -35,9 +26,8 @@ def jax_solve(A, b, x0, precond):
         Whether to calculate the preconditioner or not
     """
     logger.debug(f"JAX Solver - Solving linear system")
-    #indptr, indices, data = A.getValuesCSR()
-    #A_sp_scipy = scipy.sparse.csr_array((data, indices, indptr), shape=A.getSize())
-    A_sp_scipy = A
+    indptr, indices, data = A.getValuesCSR()
+    A_sp_scipy = scipy.sparse.csr_array((data, indices, indptr), shape=A.getSize())
     A = BCOO.from_scipy_sparse(A_sp_scipy).sort_indices()
     jacobi = np.array(A_sp_scipy.diagonal())
     pc = lambda x: x * (1. / jacobi) if precond else None
@@ -45,8 +35,8 @@ def jax_solve(A, b, x0, precond):
                                                b,
                                                x0=x0,
                                                M=pc,
-                                               tol=1e-6,
-                                               atol=1e-6,
+                                               tol=1e-5,
+                                               atol=1e-5,
                                                maxiter=1000)
 
     # Verify convergence
@@ -68,6 +58,7 @@ def umfpack_solve(A, b):
 
     logger.debug(f'Scipy Solver - Finished solving, linear solve res = {np.linalg.norm(Asp @ x - b)}')
     return x
+
 
 def petsc_solve(A, b, ksp_type, pc_type):
     rhs = PETSc.Vec().createSeq(len(b))
@@ -96,148 +87,20 @@ def petsc_solve(A, b, ksp_type, pc_type):
 
     return x.getArray()
 
-# # --- Configuration Dictionaries ---
-# # For general-purpose, unsymmetric systems
-# OPTIMAL_CFG = {
-#     "config_version": 2,
-#     "solver": {
-#         "solver": "BICGSTAB", "tolerance": 1e-6, "max_iters": 2000,
-#         "convergence": "ABSOLUTE", "monitor_residual": 1,
-#         "preconditioner": {
-#             "solver": "AMG", "algorithm": "AGGREGATION",
-#             "smoother": "JACOBI_L1", "cycle": "V"
-#         }
-#     }
-# }
-# # Optimized for Symmetric Positive-Definite (SPD) systems
-# SPD_CFG = {
-#     "config_version": 2,
-#     "solver": {
-#         "solver": "CG", "tolerance": 1e-6, "max_iters": 2000,
-#         "convergence": "ABSOLUTE", "monitor_residual": 1,
-#         "preconditioner": {
-#             "solver": "AMG", "algorithm": "AGGREGATION",
-#             "smoother": "JACOBI_L1", "cycle": "V"
-#         }
-#     }
-# }
-# # Optimized for general Symmetric (Indefinite) systems
-# SYM_CFG = {
-#     "config_version": 2,
-#     "solver": {
-#         "solver": "BICGSTAB", "tolerance": 1e-6, "max_iters": 2000,
-#         "convergence": "ABSOLUTE", "monitor_residual": 1,
-#         "preconditioner": {
-#             "solver": "AMG", "algorithm": "AGGREGATION",
-#             "smoother": "JACOBI_L1", "cycle": "V"
-#         }
-#     }
-# }
-# # Jaxfem config
-# JAXFEM_CFG = {
-#     "config_version": 2,
-#     "determinism_flag": 1,
-#     "exception_handling": 1,
-#     "solver": {
-#         "solver": "BICGSTAB",  # "CG", BICGSTAB
-#         # change to PBICGSTAB to use preconditioners
-#         "use_scalar_norm": 1,
-#         "norm": "L2",
-#         "tolerance": 1e-6,
-#         "monitor_residual": 1,
-#         "max_iters": 2000,
-#         "convergence": "ABSOLUTE",  # RELATIVE_INI_CORE
-#         "monitor_residual": 1,
-#         # "print_solve_stats": 1,
-#         "preconditioner": {
-#             "scope": "amg",
-#             "solver": "AMG",
-#             "algorithm": "CLASSICAL",
-#             "smoother": "JACOBI",
-#             "cycle": "V",
-#             "max_levels": 10,
-#             "max_iters": 2
-#         }
-#     }
-# }
-
-# # --- Core Functions ---
-# def amgx_solver_setup(cfg_dict=OPTIMAL_CFG):
-#     """Performs the expensive, one-time setup for the AMGX solver."""
-#     with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
-#         json.dump(cfg_dict, f)
-#         tmp_path = f.name
-    
-#     cfg = pyamgx.Config().create_from_file(tmp_path)
-#     os.remove(tmp_path)
-
-#     resources = pyamgx.Resources().create_simple(cfg)
-#     solver = pyamgx.Solver().create(resources, cfg)
-#     matrix = pyamgx.Matrix().create(resources)
-    
-#     return resources, solver, matrix
-# pyamgx.initialize()
-# AMGX_RESOURCES, AMGX_SOLVER, AMGX_MATRIX = amgx_solver_setup()
-# def finalize_amgx():
-#     AMGX_MATRIX.destroy();AMGX_SOLVER.destroy();AMGX_RESOURCES.destroy()
-#     pyamgx.finalize()
-# import atexit
-# atexit.register(finalize_amgx)
-
-# def AMGX_solve_host(A, x0, b, solver=AMGX_SOLVER, matrix=AMGX_MATRIX, resources=AMGX_RESOURCES):
-#     """Performs a single, fast linear solve using pre-initialized objects."""
-#     # Preserve original dtype & shape
-#     orig_dtype, orig_shape = b.dtype, b.shape
-
-#     # Convert to proper CSR format with correct dtypes
-#     A_csr = scipy.sparse.csr_matrix(A, dtype=onp.float64)
-#     A_csr.indices = A_csr.indices.astype(onp.int32)
-#     A_csr.indptr = A_csr.indptr.astype(onp.int32)
-
-#     b_flat = onp.array(b, dtype=onp.float64).ravel()
-#     x0_flat = onp.array(x0, dtype=onp.float64).ravel()
-
-#     b_amg = pyamgx.Vector().create(resources)
-#     x_amg = pyamgx.Vector().create(resources)
-    
-#     matrix.upload_CSR(A_csr)
-#     b_amg.upload(b_flat)
-#     x_amg.upload(x0_flat)
-    
-#     solver.setup(matrix)  # Setup solver with actual matrix data
-#     solver.solve(b_amg, x_amg)
-
-#     result = x_amg.download()
-#     b_amg.destroy()
-#     x_amg.destroy()
-    
-#     return result.astype(orig_dtype).reshape(orig_shape)
-
-# def AMGX_solve(A, b, x0):
-#     if not PYAMGX_AVAILABLE:
-#         raise RuntimeError("AMGX disabled: 'pyamgx' not installed")
-
-#     result_shape = jax.ShapeDtypeStruct(b.shape, b.dtype)
-#     # return jax.pure_callback(AMGX_solve_host, result_shape, A,x0,b)
-#     return AMGX_solve_host(A, x0, b)
-
-def AMGX_solve(A, b, x0):
-    pass
 
 def linear_solver(A, b, x0, solver_options):
+
     # If user does not specify any solver, set jax_solver as the default one.
-    if  len(solver_options.keys() & {'jax_solver','amgx_solver', 'umfpack_solver', 'petsc_solver', 'custom_solver'}) == 0: 
+    if  len(solver_options.keys() & {'jax_solver', 'umfpack_solver', 'petsc_solver', 'custom_solver'}) == 0: 
         solver_options['jax_solver'] = {}
 
     if 'jax_solver' in solver_options:      
         precond = solver_options['jax_solver']['precond'] if 'precond' in solver_options['jax_solver'] else True
         x = jax_solve(A, b, x0, precond)
-    elif 'amgx_solver' in solver_options:
-        x = AMGX_solve(A, b, x0)
     elif 'umfpack_solver' in solver_options:
         x = umfpack_solve(A, b)
     elif 'petsc_solver' in solver_options:   
-        ksp_type = solver_options['petsc_solver']['ksp_type'] if 'ksp_type' in solver_options['petsc_solver'] else 'bcgsl' 
+        ksp_type = solver_options['petsc_solver']['ksp_type'] if 'ksp_type' in solver_options['petsc_solver'] else  'bcgsl' 
         pc_type = solver_options['petsc_solver']['pc_type'] if 'pc_type' in solver_options['petsc_solver'] else 'ilu'
         x = petsc_solve(A, b, ksp_type, pc_type)
     elif 'custom_solver' in solver_options:
@@ -413,147 +276,96 @@ def line_search(problem, dofs, inc):
     return dofs + alpha*inc
 
 
-def get_A(problem):
-    logger.debug(f"Creating sparse matrix with scipy...")
-    A_sp_scipy = scipy.sparse.csr_array((onp.array(problem.V), (problem.I, problem.J)),
-        shape=(problem.num_total_dofs_all_vars, problem.num_total_dofs_all_vars))
-    # logger.info(f"Global sparse matrix takes about {A_sp_scipy.data.shape[0]*8*3/2**30} G memory to store.")
-
-    # A = PETSc.Mat().createAIJ(size=A_sp_scipy.shape, 
-    #                           csr=(A_sp_scipy.indptr.astype(PETSc.IntType, copy=False),
-    #                                A_sp_scipy.indices.astype(PETSc.IntType, copy=False), 
-    #                                A_sp_scipy.data))
-
-    for ind, fe in enumerate(problem.fes):
-        for i in range(len(fe.node_inds_list)):
-            row_inds = onp.array(fe.node_inds_list[i] * fe.vec + fe.vec_inds_list[i] + problem.offset[ind], dtype=onp.int32)
-            for row_ind in row_inds:
-                A_sp_scipy.data[A_sp_scipy.indptr[row_ind]: A_sp_scipy.indptr[row_ind + 1]] = 0.
-                A_sp_scipy[row_ind, row_ind] = 1.
-            # A.zeroRows(row_inds)
-
+def get_A(problem, solver_options):
     # Linear multipoint constraints
-    # if hasattr(problem, 'P_mat'):
-    #     P = PETSc.Mat().createAIJ(size=problem.P_mat.shape, csr=(problem.P_mat.indptr.astype(PETSc.IntType, copy=False),
-    #                                                problem.P_mat.indices.astype(PETSc.IntType, copy=False), problem.P_mat.data))
+    if hasattr(problem, 'P_mat'):
+        P = PETSc.Mat().createAIJ(size=problem.P_mat.shape, csr=(problem.P_mat.indptr.astype(PETSc.IntType, copy=False),
+                                                   problem.P_mat.indices.astype(PETSc.IntType, copy=False), problem.P_mat.data))
 
-    #     tmp = A.matMult(P)
-    #     P_T = P.transpose()
-    #     A = P_T.matMult(tmp)
+        tmp = A.matMult(P)
+        P_T = P.transpose()
+        A = P_T.matMult(tmp)
+    else:
+        logger.debug(f"Creating sparse matrix with scipy...")
+        A_sp_scipy = scipy.sparse.csr_array((onp.array(problem.V), (problem.I, problem.J)),
+            shape=(problem.num_total_dofs_all_vars, problem.num_total_dofs_all_vars))
+        # logger.info(f"Global sparse matrix takes about {A_sp_scipy.data.shape[0]*8*3/2**30} G memory to store.")
 
-    return A_sp_scipy
+        A = PETSc.Mat().createAIJ(size=A_sp_scipy.shape, 
+                                csr=(A_sp_scipy.indptr.astype(PETSc.IntType, copy=False),
+                                    A_sp_scipy.indices.astype(PETSc.IntType, copy=False), 
+                                    A_sp_scipy.data))
+
+        for ind, fe in enumerate(problem.fes):
+            for i in range(len(fe.node_inds_list)):
+                row_inds = onp.array(fe.node_inds_list[i] * fe.vec + fe.vec_inds_list[i] + problem.offset[ind], dtype=onp.int32)
+                A.zeroRows(row_inds)
+
+    return A
 
 
 ################################################################################
 # The "row elimination" solver
 
 def solver(problem, solver_options={}):
-    r"""Solve the nonlinear problem using Newton's method with configurable linear solvers.
-
-    The solver imposes Dirichlet B.C. with "row elimination" method. Conceptually,
-
-    .. math::
-        r(u) = D \, r_{\text{unc}}(u) + (I - D)u - u_b \\
-        A = \frac{\text{d}r}{\text{d}u} = D \frac{\text{d}r}{\text{d}u} + (I - D)
-
-    where:
-
-    - :math:`r_{\text{unc}}: \mathbb{R}^N\rightarrow\mathbb{R}^N` is the residual function without considering Dirichlet boundary conditions.
-
-    - :math:`u\in\mathbb{R}^N` is the FE solution vector.
-
-    - :math:`u_b\in\mathbb{R}^N` is the vector for Dirichlet boundary conditions, e.g.,
-
-      .. math::
-            u_b = \begin{bmatrix}
-                  0 \\
-                  0 \\
-                  2 \\
-                  3
-                  \end{bmatrix}
+    """
+    Specify exactly either 'jax_solver' or 'umfpack_solver' or 'petsc_solver'
     
-    - :math:`D\in\mathbb{R}^{N\times N}` is the auxiliary matrix for masking, e.g.,
+    Examples:
+    (1) solver_options = {'jax_solver': {}}
+    (2) solver_options = {'umfpack_solver': {}}
+    (3) solver_options = {'petsc_solver': {'ksp_type': 'bcgsl', 'pc_type': 'jacobi'}, 'initial_guess': some_guess}
 
-      .. math::
-            D = \begin{bmatrix}
-                1 & 0 & 0 & 0 \\
-                0 & 1 & 0 & 0 \\
-                0 & 0 & 0 & 0 \\
-                0 & 0 & 0 & 0
-            \end{bmatrix}
-    
-    - :math:`I\in\mathbb{R}^{N\times N}` is the ientity matrix, e.g., 
+    Default parameters will be used if no instruction is found:
 
-      .. math::
-            I = \begin{bmatrix}
-                1 & 0 & 0 & 0 \\
-                0 & 1 & 0 & 0 \\
-                0 & 0 & 1 & 0 \\
-                0 & 0 & 0 & 1
-            \end{bmatrix}
+    solver_options = 
+    {
+        # If multiple solvers are specified or no solver is specified, 'jax_solver' will be used.
+        'jax_solver': 
+        {
+            # The JAX built-in linear solver 
+            # Reference: https://jax.readthedocs.io/en/latest/_autosummary/jax.scipy.sparse.linalg.bicgstab.html
+            'precond': True,
+        }
 
-    - :math:`A\in\mathbb{R}^{N\times N}` is the tangent stiffness matrix (the global Jacobian matrix).
+        'umfpack_solver': 
+        {   
+            # The scipy solver that calls UMFPACK
+            # Reference: https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.spsolve.html
+        }
 
-    Notes
-    -----
-    - TODO: Show some comments for linear multipoint constraint handling.
+        'petsc_solver':
+        {   
+            # PETSc solver
+            # For more ksp_type and pc_type: https://www.mcs.anl.gov/petsc/petsc4py-current/docs/apiref/index.html
+            'ksp_type': 'bcgsl', # e.g., 'minres', 'gmres', 'tfqmr'
+            'pc_type': 'ilu', # e.g., 'jacobi'
+        }
 
-    Parameters
-    ----------
-    problem : Problem
-        The nonlinear problem to solve
-    solver_options : dict
-        Configuration dictionary for solver parameters and algorithms.
-        Three solvers are currently available:
+        'line_search_flag': False, # Line search method
+        'initial_guess': initial_guess, # Same shape as sol_list
+        'tol': 1e-5, # Absolute tolerance for residual vector (l2 norm), used in Newton's method
+        'rel_tol': 1e-8, # Relative tolerance for residual vector (l2 norm), used in Newton's method
+    }
 
-        - `JAX solver <https://jax.readthedocs.io/en/latest/_autosummary/jax.scipy.sparse.linalg.bicgstab.html>`_
-        - `UMFPACK solver <https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.spsolve.html>`_
-        - `PETSc solver <https://www.mcs.anl.gov/petsc/petsc4py-current/docs/apiref/index.html>`_
-    
-        The empty choice ::
+    The solver imposes Dirichlet B.C. with "row elimination" method.
 
-            solver_options = {}
+    Some memo:
 
-        will default to JAX solver as ::
-        
-            solver_options = {'jax_solver': {}}
+    res(u) = D*r(u) + (I - D)u - u_b
+    D = [[1 0 0 0]
+         [0 1 0 0]
+         [0 0 0 0]
+         [0 0 0 1]]
+    I = [[1 0 0 0]
+         [0 1 0 0]
+         [0 0 1 0]
+         [0 0 0 1]
+    A = d(res)/d(u) = D*dr/du + (I - D)
 
-        which will further default to ::
+    TODO: linear multipoint constraint
 
-            solver_options = {'jax_solver': {'precond': True}}
-
-        The UMFPACK solver can be specified as ::
-
-            solver_options = {'umfpack_solver': {}}
-
-        The PETSc solver can be specified as ::
-
-            solver_options = {
-                 'petsc_solver': {},
-            }        
-    
-        which will default to ::
-
-            solver_options = {
-                 'petsc_solver': {
-                     'ksp_type': 'bcgsl', # other choices can be, e.g., 'minres', 'gmres', 'tfqmr'
-                     'pc_type': 'ilu', # other choices can be, e.g., 'jacobi'
-                 }
-            }  
-    
-        Other available options are :: 
-
-            solver_options = {
-                'line_search_flag': False, # Line search method
-                'initial_guess': initial_guess, # Same shape as sol_list
-                'tol': 1e-5, # Absolute tolerance for residual vector (l2 norm), used in Newton's method
-                'rel_tol': 1e-8, # Relative tolerance for residual vector (l2 norm), used in Newton's method
-            }
-
-    Returns
-    -------
-    sol_list : list
-
+    The function newton_update computes r(u) and dr/du
     """
     logger.debug(f"Calling the row elimination solver for imposing Dirichlet B.C.")
     logger.debug("Start timing")
@@ -569,8 +381,8 @@ def solver(problem, solver_options={}):
         else:
             dofs = np.zeros(problem.num_total_dofs_all_vars)
 
-    rel_tol = solver_options['rel_tol'] if 'rel_tol' in solver_options else 1e-6
-    tol = solver_options['tol'] if 'tol' in solver_options else 1e-4
+    rel_tol = solver_options['rel_tol'] if 'rel_tol' in solver_options else 1e-8
+    tol = solver_options['tol'] if 'tol' in solver_options else 1e-6
 
     def newton_update_helper(dofs):
         if hasattr(problem, 'P_mat'):
@@ -584,7 +396,7 @@ def solver(problem, solver_options={}):
         if hasattr(problem, 'P_mat'):
             res_vec = problem.P_mat.T @ res_vec
 
-        A = get_A(problem)
+        A = get_A(problem, solver_options)
         return res_vec, A
 
     res_vec, A = newton_update_helper(dofs)
@@ -624,8 +436,8 @@ def solver(problem, solver_options={}):
     end = time.time()
     solve_time = end - start
     logger.info(f"Solve took {solve_time} [s]")
-    logger.info(f"max of dofs = {np.max(dofs)}")
-    logger.info(f"min of dofs = {np.min(dofs)}")
+    logger.debug(f"max of dofs = {np.max(dofs)}")
+    logger.debug(f"min of dofs = {np.min(dofs)}")
 
     return sol_list,res_val
 
@@ -646,7 +458,7 @@ def arc_length_solver_disp_driven(problem, prev_u_vec, prev_lamda, prev_Delta_u_
         res_list = problem.newton_update(sol_list)
         res_vec = jax.flatten_util.ravel_pytree(res_list)[0]
         res_vec = apply_bc_vec(res_vec, dofs, problem, lamda)
-        A = get_A(problem)
+        A = get_A(problem, solver_options={'umfpack_solver':{}})
         return res_vec, A
 
     def u_lamda_dot_product(Delta_u_vec1, Delta_lamda1, Delta_u_vec2, Delta_lamda2):
@@ -724,7 +536,7 @@ def arc_length_solver_force_driven(problem, prev_u_vec, prev_lamda, prev_Delta_u
         res_list = problem.newton_update(sol_list)
         res_vec = jax.flatten_util.ravel_pytree(res_list)[0]
         res_vec = apply_bc_vec(res_vec, dofs, problem)
-        A = get_A(problem)
+        A = get_A(problem, solver_options={'umfpack_solver':{}})
         return res_vec, A
 
     def u_lamda_dot_product(Delta_u_vec1, Delta_lamda1, Delta_u_vec2, Delta_lamda2):
@@ -871,13 +683,13 @@ def dynamic_relax_solve(problem, tol=1e-6, nKMat=50, nPrint=500, info=True, info
     """
     solver_options = {'umfpack_solver': {}}
 
-    # TODO: consider these in initial guess
+    # TODO: combine these into initial guess
     def newton_update_helper(dofs):
         sol_list = problem.unflatten_fn_sol_list(dofs)
         res_list = problem.newton_update(sol_list)
         res_vec = jax.flatten_util.ravel_pytree(res_list)[0]
         res_vec = apply_bc_vec(res_vec, dofs, problem)
-        A = get_A(problem)
+        A = get_A(problem, solver_options)
         return res_vec, A
  
     dofs = np.zeros(problem.num_total_dofs_all_vars)
@@ -1020,7 +832,7 @@ def implicit_vjp(problem, sol_list, params, v_list, adjoint_solver_options):
         """
         partial_c_fn = get_partial_params_c_fn(sol_list)
         def vjp_linear_fn(v_list):
-            primals_output, f_vjp = jax.vjp(partial_c_fn, params)
+            primals, f_vjp = jax.vjp(partial_c_fn, params)
             val, = f_vjp(v_list)
             return val
         return vjp_linear_fn
@@ -1028,13 +840,12 @@ def implicit_vjp(problem, sol_list, params, v_list, adjoint_solver_options):
     problem.set_params(params)
     problem.newton_update(sol_list)
 
-    A = get_A(problem)
+    A = get_A(problem, adjoint_solver_options)
     v_vec = jax.flatten_util.ravel_pytree(v_list)[0]
 
     if hasattr(problem, 'P_mat'):
         v_vec = problem.P_mat.T @ v_vec
 
-    # Be careful that A.transpose() does in-place change to A
     adjoint_vec = linear_solver(A.transpose(), v_vec, None, adjoint_solver_options)
 
     if hasattr(problem, 'P_mat'):
@@ -1048,18 +859,6 @@ def implicit_vjp(problem, sol_list, params, v_list, adjoint_solver_options):
 
 
 def ad_wrapper(problem, solver_options={}, adjoint_solver_options={}):
-    """Automatic differentiation wrapper for the forward problem.
-
-    Parameters
-    ----------
-    problem : Problem
-    solver_options : dictionary
-    adjoint_solver_options : dictionary
-
-    Returns
-    -------
-    fwd_pred : callable
-    """
     @jax.custom_vjp
     def fwd_pred(params):
         problem.set_params(params)

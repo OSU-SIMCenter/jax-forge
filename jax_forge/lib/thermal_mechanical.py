@@ -65,13 +65,6 @@ class ThermalMechanical(Problem):
         self.Q = 150./ (self.S**2)     # Hardening saturation RT
         self.b = 25.      # Hardening rate RT
 
-        # self.yield_stress_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
-        # self.yield_stress_reducs = np.array([210, 200, 185, 170, 160, 145, 130, 110, 75, 40, 20, 10, 5, 2, 1])/210.
-
-        # self.modulus_temps = np.array([20, 90, 150, 200, 260, 320, 370, 430, 480, 540, 590, 650, 700, 760, 820, 900, 1000, 1100, 1200, 1300, 1400])
-        # self.modulus_reducs = np.array([195, 194, 189, 185, 181, 176, 172, 164, 162, 157, 153, 148, 143, 137, 131, 125, 115, 100, 80, 50, 20])/195.
-
-
 
         # MODIFIED FOR Finite PLASTICITY
         # Deformation gradient (identity initially)
@@ -157,7 +150,16 @@ class ThermalMechanical(Problem):
             T = np.asarray(T).reshape(())
             return np.interp(T, yield_stress_temps, yield_stress_reducs)*self.sig0
 
-        
+        ### Hu: T-dependent Q
+        def hard_satu_temp(T):
+            T = np.asarray(T).reshape(())
+            return np.interp(T, Q_temps, Q_reducs)*self.Q
+
+        def hard_rate_temp(T):
+            T = np.asarray(T).reshape(())
+            return np.interp(T, b_temps, b_reducs)*self.b
+
+
         # def get_partial_tensor_map(F_old, be_old, alpha_old, shape_grads_center, ugrad0, theta):
         def get_partial_tensor_map(F_old, be_old, alpha_old, shape_grads_center, ugrad0, theta, T_old, dt):
             """
@@ -165,20 +167,12 @@ class ThermalMechanical(Problem):
             F-bar method for volumetric locking prevention
             """
             ### Hu: Change it to temperature-dependent
-            
-            # Material parameters
-            # E = 100.e3   # Young's modulus
-            # sig0 = 100.0 # Initial yield stress
-            # K = E / (3. * (1. - 2. * self.nu))  # Bulk modulus
-            # G = E / (2. * (1. + self.nu))      # Shear modulus
-            
             # Temperature-dependent Material parameters
             K = modulus_temp(T_old) / (3. * (1. - 2. * self.nu))
             G = modulus_temp(T_old) / (2. * (1. + self.nu))      # Shear modulus
             sig0 = yield_stress_temp(T_old)
 
             
-
             def first_PK_stress(u_grad):
                 """Compute first Piola-Kirchhoff stress P = τ F^{-T}"""
                 F, _, _, tau, _, _ = return_map(u_grad)
@@ -205,24 +199,11 @@ class ThermalMechanical(Problem):
                 strain = 0.5 * (F @ F.T - np.eye(self.dim))
                 return strain
 
-            # def compute_logarithmic_strain(u_grad):
-            #     """Compute logarithmic (Hencky) strain ε = 0.5 ln(F F^T)"""
-            #     F, be_updated, _, _, _, _ = return_map(u_grad)
-            #     e_val, e_vec = np.linalg.eigh(F @ F.T)  # Spectral decomposition
-            #     log_strain = 0.5 * (e_vec @ np.diag(np.log(e_val)) @ e_vec.T)
-                
-            #     # Separate diagonal and off-diagonal components
-            #     ldg = np.eye(self.dim) * log_strain
-            #     loff = 2. * (log_strain - ldg)
-            #     log_st = ldg + loff
-            #     return log_st
-
-
             def compute_detla_gamma(u_grad):
                 _, _, _, _, _, Delta_gamma_final = return_map(u_grad)
                 return Delta_gamma_final
 
-            # def get_tau(F, be_bar):
+            
             def get_tau(F, be_bar, T_old):
                 """Compute Kirchhoff stress from elastic left Cauchy-Green"""
                 J = np.linalg.det(F)
@@ -233,9 +214,7 @@ class ThermalMechanical(Problem):
                 s = G * deviatoric(be_bar)
 
                 beta = modulus_temp(T_old)/(1.0 - 2.0*self.nu)*self.alpha_expansion
-
                 tau = J*(p - beta*T_old)*np.eye(self.dim) + s
-
 
                 return tau
 
@@ -243,9 +222,19 @@ class ThermalMechanical(Problem):
                 """Deviatoric part of tensor A"""
                 return A - 1. / self.dim * np.trace(A) * np.eye(self.dim)
 
-            def K_fun(a):
+            def hard_satu_temp(T):
+                T = np.asarray(T).reshape(())
+                return np.interp(T, Q_temps, Q_reducs)*self.Q
+
+            def hard_rate_temp(T):
+                T = np.asarray(T).reshape(())
+                return np.interp(T, b_temps, b_reducs)*self.b
+
+            def K_fun(a, T):
                 """Nonlinear isotropic hardening: K(α) = Q(1 - exp(-bα))"""
-                nonlinear = self.Q * (1. - np.exp(-self.b * a))
+                Q = hard_satu_temp(T)
+                b = hard_rate_temp(T)
+                nonlinear = Q * (1. - np.exp(-b * a))
                 return nonlinear
 
             def return_map(u_grad):
@@ -282,7 +271,7 @@ class ThermalMechanical(Problem):
 
                 # Check yield condition
                 # Eq. (73)
-                yield_f_trial = np.linalg.norm(s_trial) - np.sqrt(2. / 3.) * (sig0 + K_fun(alpha_old))
+                yield_f_trial = np.linalg.norm(s_trial) - np.sqrt(2. / 3.) * (sig0 + K_fun(alpha_old, T_old))
                 
                 # Plastic corrector (if yielding)
                 Delta_gamma = np.where(yield_f_trial > 0., newton_conv_mod(s_trial, be_bar_trial), 0.)
@@ -311,7 +300,7 @@ class ThermalMechanical(Problem):
                 def implicit_residual(d_gamma):
                     """Consistency condition residual"""
                     alpha_eval = alpha_old + np.sqrt(2. / 3.) * d_gamma
-                    stress_dgamma = np.where(alpha_eval > 0., K_fun(alpha_eval), 0.)
+                    stress_dgamma = np.where(alpha_eval > 0., K_fun(alpha_eval, T_old), 0.)
                     res = (np.linalg.norm(s_trial) - np.sqrt(2. / 3.) * sig0
                            - (np.sqrt(2. / 3.) * stress_dgamma + 2. * G_bar * d_gamma))
                     return res
@@ -414,11 +403,22 @@ class ThermalMechanical(Problem):
         vmap_get_tau = jax.vmap(get_tau, in_axes=(0, 0))
 
 
-        def K_fun(a):
+        def hard_satu_temp(T):
+            T = np.asarray(T).reshape(())
+            return np.interp(T, Q_temps, Q_reducs)*self.Q
+
+        def hard_rate_temp(T):
+            T = np.asarray(T).reshape(())
+            return np.interp(T, b_temps, b_reducs)*self.b
+
+        def K_fun(a, T):
             """Nonlinear isotropic hardening: K(α) = Q(1 - exp(-bα))"""
-            nonlinear = self.Q * (1. - np.exp(-self.b * a))
+            Q = hard_satu_temp(T)
+            b = hard_rate_temp(T)
+            nonlinear = Q * (1. - np.exp(-b * a))
             return nonlinear
         vmap_K_fun = jax.vmap(K_fun)
+
 
         def deviatoric(A):
             """Deviatoric part of tensor A"""
@@ -520,21 +520,21 @@ class ThermalMechanical(Problem):
             detla_gammas = jax.vmap(detla_gamma_map)(u_grads_reshape, *cell_internal_vars_updated)  # (num_quads, )
 
             ## Hu: Hybrid explicit/implicit
-            K = vmap_K_fun(a3) # (num_quads)
+            K = vmap_K_fun(a3, T_old) # (num_quads)
             sig0 = jax.vmap(yield_stress_temp)(T_old) # (num_quads)
             flow_stresses_old = sig0 + K  # (num_quads)
 
             ## Hu: Totally implicit
             # F, be_bar, alpha, shape_grads_center, ugrad0_updated, theta
             _, _, alphas, _, _, _ = jax.vmap(int_vars_map)(u_grads_reshape, *cell_internal_vars_updated)  # (num_quads, )
-            K_new = vmap_K_fun(alphas) # (num_quads)
+            K_new = vmap_K_fun(alphas, T) # (num_quads)
             sig0_new = jax.vmap(yield_stress_temp)(T)
             flow_stresses_new = sig0_new + K_new  # (num_quads)
 
             # tmp2 = -detla_gammas*np.sqrt(2. / 3.)*flow_stresses_old/self.dt # (num_quads,)
             tmp2 = -detla_gammas*np.sqrt(2. / 3.)*flow_stresses_new/self.dt # (num_quads,)
             val2 = self.Chi * np.sum(tmp2[:, None, None] * self.fe_T.shape_vals[:, :, None] * cell_JxW_T[:, None, None], axis=0)
-            
+
             
             # ### Note: Elastic expansion
             # epsilon = vmap_compute_lagrangian_strain(u_grads)

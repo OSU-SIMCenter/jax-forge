@@ -48,6 +48,9 @@ class SimulationHandler:
     def __setup_logging(self):
         logging.disable(logging.CRITICAL)
         self.data_dir = ju.setup_data_dir(outputFolder="data/runs") if self.setup_logging else None
+
+        print("## data_dir ##", self.data_dir)
+
         warnings.filterwarnings(
             "ignore",
             message="Optimal rotation is not uniquely or poorly defined \
@@ -90,7 +93,7 @@ class SimulationHandler:
         tbcs = self.get_custom_thermal_dirichlet_bc_info(bounds=[-100,100])
         self.problem.fe_u.update_Dirichlet_boundary_conditions(get_dirichlet_bc_info(points,pbcs[0],pbcs[2],pbcs[1]))
         self.problem.fe_T.update_Dirichlet_boundary_conditions(get_dirichlet_bc_info(points,tbcs[0],tbcs[2],tbcs[1]))
-        _,_ = self.solver(self.problem,solver_options)
+        _,_ = self.solver(self.problem, solver_options)
         print("Done with precompilation")
         self.wait = False
 
@@ -114,6 +117,8 @@ class SimulationHandler:
             else:
                 current_temperature_field = onp.full((self.mesh.vtk.points.shape[0]),293.)
             surface_temperature_field = current_temperature_field[surface_inds].tolist()
+
+
             return {
                 "Vertices": json["Vertices"],
                 "Triangles": json["Triangles"],
@@ -230,6 +235,8 @@ class SimulationHandler:
             step_size = min(initial_step_size, max_step_size, force)
         else:
             step_size = min(max_step_size, force)
+
+        ### Hu: minimum allowed step size
         min_step_size = step_size*(shrink_factor**3.1)
         time_scale = 85./force #27.5
         time_step = time_scale * step_size
@@ -263,6 +270,8 @@ class SimulationHandler:
             )
         simulation.presses[0].update_displacement_magnitude(step_size)
         simulation.presses[1].update_displacement_magnitude(step_size)
+
+
         # --------------------------SIMULATION--------------------------
         start_time = time.time()
         i = 0
@@ -277,6 +286,7 @@ class SimulationHandler:
             if covered_displacement >= (force - 0.00001) or step_size < min_step_size or (succeeded and exceeded):
                 break
             print(f"STEP {i+1}")
+            print("step_size", step_size)
             if covered_displacement + step_size > force:
                 step_size = force - covered_displacement
                 time_step = time_scale * step_size
@@ -286,6 +296,7 @@ class SimulationHandler:
             # simulation step
             # print(step_size)
             try:
+                ## Hu: update(self, custom_plasticity_dirichlet_bc_info=None, custom_thermal_dirichlet_bc_info=None)
                 res_val = simulation.update()
                 err_count = 0
             except Exception as e:
@@ -307,14 +318,17 @@ class SimulationHandler:
                 res_count += 1
                 shrink = True
             else:
-                press_force = abs(sum(simulation.press_forces)/len(simulation.press_forces))
-                max_press_force = max(max_press_force,press_force)
-                if press_force > 0.9:
-                    print("MAX FORCE EXCEEDED")
-                    if succeeded: break
-                    exceeded = True
-                    shrink = True
-                else: shrink = False
+                shrink = False
+            # Hu: delete this judgement
+            # else:
+            #     press_force = abs(sum(simulation.press_forces)/len(simulation.press_forces))
+            #     max_press_force = max(max_press_force,press_force)
+            #     if press_force > 0.9:
+            #         print("MAX FORCE EXCEEDED")
+            #         if succeeded: break
+            #         exceeded = True
+            #         shrink = True
+            #     else: shrink = False
             if shrink:
                 # reduce step size
                 # print(f"RES_VAL: {res_val}")
@@ -424,6 +438,8 @@ class SimulationHandler:
             self.get_custom_thermal_dirichlet_bc_info(),
             self.solver
         )
+
+        print("Execute simulation adaptive step heating...")
         simulation.update_timestep(step_size)
         translated_bounds = [x-translation_vector[0] for x in heating_bounds]
         # --------------------------SIMULATION--------------------------
@@ -434,6 +450,7 @@ class SimulationHandler:
         cool_step = False
         err_count = 0
         res_count = 0
+        
         while time.time() - start_time < timeout:
             if covered_displacement >= (duration - 0.00001):
                 if cool_step: break
@@ -445,6 +462,8 @@ class SimulationHandler:
                 simulation.update_timestep(step_size)
             # simulation step
             # print(step_size)
+
+            #### Hu: Heating Process
             if not cool_step:
                 heating_temp = heating_power * (covered_displacement+step_size)/duration
                 simulation.custom_thermal_dirichlet_bc_info = self.get_custom_thermal_dirichlet_bc_info(translated_bounds,heating_temp)

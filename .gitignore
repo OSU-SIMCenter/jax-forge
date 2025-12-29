@@ -9,6 +9,7 @@ jax_forge/notebooks/figures
 tmp.obj
 .DS_Store
 /.vscode
+/assets/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

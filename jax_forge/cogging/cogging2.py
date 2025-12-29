@@ -23,12 +23,17 @@ project_root = script_dir.parent.parent
 assets_dir = project_root / "assets"
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 data_path = project_root / "data" / "cogging2"
-h5_path = data_path / "cogging2.h5"
+h5_path = data_path / "20251130_Dogbone_Final.h5"
 results_path = project_root / "results" / "cogging2" / timestamp
 pv_path = results_path / "pyvista"
 results_path.mkdir(parents=True, exist_ok=True)
 pv_path.mkdir(parents=True, exist_ok=True)
 
+
+# --- Global offsets ---
+# Should not exist, but correct some misalignments
+a_x_offset = 57.32  # [mm]
+a_theta_offset = -90  # [deg]
 
 
 def trimesh_to_json(ForgeSample):
@@ -43,6 +48,21 @@ def trimesh_to_json(ForgeSample):
 
     # Serialize into json
 
+def plot_jax_meshcontainer(MeshContainer):
+    pvm = pv.wrap(MeshContainer.obj)
+    plotter = pv.Plotter()
+    plotter.add_mesh(pvm, show_edges=True)
+    plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
+    plotter.add_axes()
+    plotter.show()
+
+    # Now, show vtk mesh...
+    pvm = pv.wrap(MeshContainer.vtk)
+    plotter = pv.Plotter()
+    plotter.add_mesh(pvm, show_edges=True)
+    plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
+    plotter.add_axes()
+    plotter.show()
 
 def forgedata_to_jax_action(ForgeSample):
     """
@@ -52,7 +72,8 @@ def forgedata_to_jax_action(ForgeSample):
     mesh = ForgeSample.x
 
     # Since jax uses depth and not radius, we have to look at out part geometry to convert for jax
-
+    part_radius = meshdata_to_radius(mesh, action[0], action[1])
+    force = part_radius - action[2]
 
 
     force = 0 # Should be called a depth / radius and not a force
@@ -66,36 +87,44 @@ def meshdata_to_radius(MeshData, a_x, a_theta):
         vertices: torch.tensor
         faces: torch.tensor
     """
-    v = MeshData.vertices.cpu().numpy()
-    x_coords = v[:, 0]
-    y_coords = v[:, 1]
-    z_coords = v[:, 2]
-    x_mask = np.isclose(x_coords, a_x, atol=1e-3)
-    
-    if not np.any(x_mask):
-        closest_x_val = x_coords[np.argmin(np.abs(x_coords - a_x))]
-        x_mask = x_coords == closest_x_val
+    verts = MeshData.vertices.cpu().numpy()
+    faces_idx = MeshData.faces.cpu().numpy()
+    # pyvista expects faces flattened with a leading count per face (e.g. "3 v0 v1 v2")
+    faces = np.hstack((np.full((faces_idx.shape[0], 1), faces_idx.shape[1], dtype=np.int64), faces_idx)).flatten()
+    pv_mesh = pv.PolyData(verts, faces)
 
-    slice_y = y_coords[x_mask]
-    slice_z = z_coords[x_mask]
+    origin = np.array([a_x, 0, 0])
+    end_point = np.array([a_x, 100*np.cos(np.radians(a_theta)), 100*np.sin(np.radians(a_theta))])
+    point, _ = pv_mesh.ray_trace(origin, end_point, first_point=True)
+    if  len(point) == 0:
+        raise ValueError("No intersection found between ray and mesh.")
     
-    slice_angles = np.degrees(np.arctan2(slice_z, slice_y)) % 360
-    slice_radii = np.sqrt(slice_y**2 + slice_z**2)
-    
-    a_theta %= 360
-    
-    angle_diff = np.abs(slice_angles - a_theta)
-    angle_diff = np.minimum(angle_diff, 360 - angle_diff)
-    
-    closest_vertex_idx = np.argmin(angle_diff)
-    
-    return slice_radii[closest_vertex_idx]
+    # [dbg] show plot of mesh in off-screen mode (safe for headless environments)
+    pv_mesh_point = pv.PolyData(point)
+    try:
+        plotter = pv.Plotter()
+        plotter.add_mesh(pv_mesh)
+        plotter.add_mesh(pv_mesh_point, color='red', point_size=10)
+        plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
+        plotter.add_axes()
+        plotter.show()
+    except Exception:
+        # If plotting fails (e.g., no display), continue without raising
+        pass
+
+    radius = np.linalg.norm(point[1:])
+    return radius
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
 press_info = PressInfo(name="base", width=3, height=2, direction=[0, 1, 0])
 mesh_dict = get_project_mesh_dict()
 proc_mesh_path = mesh_dict["proc_cyl_stock"].get("json_path")
+
+stock_mesh_path = assets_dir / "15-5PH_steel_5-8_3_rod.obj"
+# Maybe use o3d to read obj from Autodesk Inventor
+# Convert to json for jax-forge
+
 proc_mesh = MeshContainer.from_json(proc_mesh_path)
 ds = ForgeDataset(str(h5_path))
 
@@ -110,22 +139,26 @@ x_min = np.round(np.min(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
 x_max = np.round(np.max(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
 length = abs(x_max - x_min)
 length_hits = int(length // press_info.width)
-
-translation_vectors = [
-    [x, 0, 0] for x in np.linspace(-x_min, -(x_max - press_info.width), length_hits)
-]
-
 timestep = 0
 
 # [dbg]
-print("Calling plotters")
-for i in range(1, len(ds)):
-    ds.plot_state_action(i)
+# print("Calling plotters")
+# for i in range(1, len(ds)):
+#     ds.plot_state_action(i)
     # ds.plot_load_stroke(i)
     # ds.plot_thermal_frame(i)
-print("Done")
+# print("Done")
 
-for forge_sample in ds:
+# [dbg]
+# Visualize the starting mesh to check dimensions
+plot_jax_meshcontainer(proc_mesh)
+
+
+
+for i in range(1, len(ds)):
+    forge_sample = ds[i]
+    forge_sample.a[0] += a_x_offset
+    forge_sample.a[1] += a_theta_offset
     d, t, r = forgedata_to_jax_action(forge_sample)
     new_mesh = sim_handler.execute_simulation_adaptive_step(
         force=d, translation_vector=t, quaternion=r

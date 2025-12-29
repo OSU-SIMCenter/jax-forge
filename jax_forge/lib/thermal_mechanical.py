@@ -5,11 +5,30 @@ import numpy as onp
 from jax_forge.jax_fem.problem import Problem
 
 
-yield_stress_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
-yield_stress_reducs = np.array([210, 200, 185, 170, 160, 145, 130, 110, 75, 40, 20, 10, 5, 2, 1])/210.
+# yield_stress_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
+# yield_stress_reducs = np.array([210, 200, 185, 170, 160, 145, 130, 110, 75, 40, 20, 10, 5, 2, 1])/210.
 
-modulus_temps = np.array([20, 90, 150, 200, 260, 320, 370, 430, 480, 540, 590, 650, 700, 760, 820, 900, 1000, 1100, 1200, 1300, 1400])
-modulus_reducs = np.array([195, 194, 189, 185, 181, 176, 172, 164, 162, 157, 153, 148, 143, 137, 131, 125, 115, 100, 80, 50, 20])/195.
+# modulus_temps = np.array([20, 90, 150, 200, 260, 320, 370, 430, 480, 540, 590, 650, 700, 760, 820, 900, 1000, 1100, 1200, 1300, 1400])
+# modulus_reducs = np.array([195, 194, 189, 185, 181, 176, 172, 164, 162, 157, 153, 148, 143, 137, 131, 125, 115, 100, 80, 50, 20])/195.
+
+
+### HU: 15-5PH -- 20~600 are correct (317)
+yield_stress_temps = np.array([20, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
+yield_stress_reducs = np.array([1172, 1048, 965, 869, 634, 317, 280, 250, 130, 90, 45, 22, 11, 5])/1172.
+
+### HU: 15-5PH -- 20~600 are correct (0.914)
+modulus_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
+modulus_reducs = np.array([1., 0.996, 0.978, 0.963, 0.947, 0.930, 0.914, 0.9, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1])
+
+
+## HU: 15-5PH -- 20~600 are based on ChatGPT, waiting for calibration
+Q_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
+Q_reducs = np.array([150., 120., 80., 40., 15., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.])/150.0
+
+## HU: 15-5PH -- 20~600 are based on ChatGPT, waiting for calibration
+b_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
+b_reducs = np.array([25., 20., 12., 8., 4., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.])/25.
+
 
 # Define the coupling problems.
 class ThermalMechanical(Problem):
@@ -23,13 +42,13 @@ class ThermalMechanical(Problem):
         # Define parameters
         self.T0 = 293.0  # ambient temperature, K
         self.E = 196.e3 / (self.S**2) # young's modulus, MPa
-        self.sig0 = 1275. / (self.S**2)
-        self.nu = 0.29
+        self.sig0 = 1172. / (self.S**2) # yield stress, MPa
+        self.nu = 0.272
         
 
         ### Hu: Refernce -- https://www.spacematdb.com/spacemat/manudatasheets/15-5_PH_Data_Sheet.pdf
         rho = 7800. / (self.S**3) # density, kg/m^3
-        self.alpha_expansion = 6.3e-6  # thermal expansion coefficient, (m/m)/K
+        self.alpha_expansion = 11.3e-6  # thermal expansion coefficient, (m/m)/K
         self.mu = self.E / (2.0 * (1.0 + self.nu))
         self.lmbda = self.E * self.nu / ((1 + self.nu) * (1 - 2 * self.nu))
         self.kappa = self.alpha_expansion * (2 * self.mu + 3 * self.lmbda)
@@ -42,9 +61,9 @@ class ThermalMechanical(Problem):
         self.dt = 0.1
 
 
-        self.Chi = 0.8
-        self.Q = 2500./ (self.S**2)     # Hardening saturation
-        self.b = 0.4      # Hardening rate
+        self.Chi = 0.85
+        self.Q = 150./ (self.S**2)     # Hardening saturation RT
+        self.b = 25.      # Hardening rate RT
 
         # self.yield_stress_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
         # self.yield_stress_reducs = np.array([210, 200, 185, 170, 160, 145, 130, 110, 75, 40, 20, 10, 5, 2, 1])/210.
@@ -162,7 +181,7 @@ class ThermalMechanical(Problem):
 
             def first_PK_stress(u_grad):
                 """Compute first Piola-Kirchhoff stress P = τ F^{-T}"""
-                F, _, _, tau, _ = return_map(u_grad)
+                F, _, _, tau, _, _ = return_map(u_grad)
                 
                 ### P -- first PK stress; tau -- Kirchhoff stress
                 P = tau @ np.linalg.inv(F).T
@@ -170,12 +189,12 @@ class ThermalMechanical(Problem):
 
             def update_int_vars(u_grad):
                 """Update internal variables after converged increment"""
-                F, be_bar, alpha, _, ugrad0_updated = return_map(u_grad)
+                F, be_bar, alpha, _, ugrad0_updated, Delta_gamma_final = return_map(u_grad)
                 return F, be_bar, alpha, shape_grads_center, ugrad0_updated, theta
 
             def compute_cauchy_stress(u_grad):
                 """Compute Cauchy stress σ = (1/J) τ"""
-                F, _, _, tau, _ = return_map(u_grad)
+                F, _, _, tau, _, _ = return_map(u_grad)
                 J = np.linalg.det(F)
                 sigma = (1. / J) * tau
                 return sigma
@@ -186,17 +205,22 @@ class ThermalMechanical(Problem):
                 strain = 0.5 * (F @ F.T - np.eye(self.dim))
                 return strain
 
-            def compute_logarithmic_strain(u_grad):
-                """Compute logarithmic (Hencky) strain ε = 0.5 ln(F F^T)"""
-                F, be_updated, _, _, _ = return_map(u_grad)
-                e_val, e_vec = np.linalg.eigh(F @ F.T)  # Spectral decomposition
-                log_strain = 0.5 * (e_vec @ np.diag(np.log(e_val)) @ e_vec.T)
+            # def compute_logarithmic_strain(u_grad):
+            #     """Compute logarithmic (Hencky) strain ε = 0.5 ln(F F^T)"""
+            #     F, be_updated, _, _, _, _ = return_map(u_grad)
+            #     e_val, e_vec = np.linalg.eigh(F @ F.T)  # Spectral decomposition
+            #     log_strain = 0.5 * (e_vec @ np.diag(np.log(e_val)) @ e_vec.T)
                 
-                # Separate diagonal and off-diagonal components
-                ldg = np.eye(self.dim) * log_strain
-                loff = 2. * (log_strain - ldg)
-                log_st = ldg + loff
-                return log_st
+            #     # Separate diagonal and off-diagonal components
+            #     ldg = np.eye(self.dim) * log_strain
+            #     loff = 2. * (log_strain - ldg)
+            #     log_st = ldg + loff
+            #     return log_st
+
+
+            def compute_detla_gamma(u_grad):
+                _, _, _, _, _, Delta_gamma_final = return_map(u_grad)
+                return Delta_gamma_final
 
             # def get_tau(F, be_bar):
             def get_tau(F, be_bar, T_old):
@@ -274,7 +298,7 @@ class ThermalMechanical(Problem):
 
                 be_updated = be_bar * (np.linalg.det(F)**(2. / 3.))
                 
-                return F, be_updated, alpha, tau, ugrad0
+                return F, be_updated, alpha, tau, ugrad0, Delta_gamma
 
             def newton_conv_mod(s_trial, be_bar_trial):
                 """
@@ -319,7 +343,7 @@ class ThermalMechanical(Problem):
                 return d_gamma_final
 
             return (first_PK_stress, update_int_vars, compute_cauchy_stress, compute_lagrangian_strain,
-                    compute_logarithmic_strain)
+                    compute_detla_gamma)
 
         
         def tensor_map(u_grad, F_old, Be_old, alpha_old, shape_grads_center, ugrad0, thetas, T_old, dt):
@@ -342,13 +366,13 @@ class ThermalMechanical(Problem):
                                                                            ugrad0, thetas, T_old, dt)
             return compute_lagrangian_strain(u_grad)
 
-        def compute_logarithmic_strain_map(u_grad, F_old, Be_old, alpha_old, shape_grads_center, ugrad0, thetas, T_old, dt):
-            _, _, _, _, compute_logarithmic_strain = get_partial_tensor_map(F_old, Be_old, alpha_old, shape_grads_center,
+        def compute_detla_gamma_map(u_grad, F_old, Be_old, alpha_old, shape_grads_center, ugrad0, thetas, T_old, dt):
+            _, _, _, _, compute_detla_gamma = get_partial_tensor_map(F_old, Be_old, alpha_old, shape_grads_center,
                                                                             ugrad0, thetas, T_old, dt)
-            return compute_logarithmic_strain(u_grad)
+            return compute_detla_gamma(u_grad)
             
         return (tensor_map, update_int_vars_map, compute_cauchy_stress_map, compute_lagrangian_strain_map,
-                compute_logarithmic_strain_map)
+                compute_detla_gamma_map)
 
 
 
@@ -357,16 +381,28 @@ class ThermalMechanical(Problem):
         stress_return_map, _, _, _, _ = self.get_maps()
         return stress_return_map
 
+    def get_update_int_vars_map(self):
+        '''Get updated values for flow stress'''
+        _, int_vars_map, _, _, _ = self.get_maps()
+        return int_vars_map
+
 
     def get_cauchy_stress_map(self):
         """Get Cauchy stress map for future tau"""
         _, _, cauchy_return_map, _, _ = self.get_maps()
         return cauchy_return_map
 
+    def get_detla_gamma_map(self):
+        '''Get detal_gammp map for D_mech'''
+        _, _, _, _, detla_gamma_map = self.get_maps()
+        return detla_gamma_map
+
 
     def get_universal_kernel(self):
         stress_return_map = self.get_stress_return_map()
+        int_vars_map = self.get_update_int_vars_map()
         cauchy_return_map = self.get_cauchy_stress_map()
+        detla_gamma_map = self.get_detla_gamma_map()
 
         def get_J(u_grad):
             F = u_grad + np.eye(self.dim)
@@ -406,6 +442,10 @@ class ThermalMechanical(Problem):
         def F_to_lagrangian_strain(F):
             return 0.5 * (F @ F.T - np.eye(self.dim))
         vmap_F_to_lagrangian_strain = jax.vmap(F_to_lagrangian_strain)
+
+        def yield_stress_temp(T):
+            T = np.asarray(T).reshape(())
+            return np.interp(T, yield_stress_temps, yield_stress_reducs)*self.sig0
 
         ## [u, T]
         ## [a1, a2, a3, a4, a5, thetas, T_old, dt]
@@ -477,43 +517,38 @@ class ThermalMechanical(Problem):
             )
 
 
-            # Handles the term 'plastic dissipation'
-            ## Hu: Eq. (70) & Eq. (71)
-            # tau = 0.5 * K * (J**2 - 1.) * np.eye(self.dim) + G * deviatoric(be_bar)
-            ## Hu: Eq. (40)
-            # D_mech =  ||dev(tau)|| - sqrt(2/3)*K(alpha)
-            cauchy_stresses = jax.vmap(cauchy_return_map)(u_grads_reshape, *cell_internal_vars_updated).reshape(u_grads.shape)  # (num_quads, vec, dim)
-            J = jax.vmap(get_J)(u_grads)  # (num_quads, )
-            tau = vmap_get_tau(cauchy_stresses, J)  # (num_quads, vec, dim)
-            dev_tau = vmap_deviatoric(tau)   # (num_quads, vec, dim)
-            norm_dev_tau = vmap_safe_frob_norm(dev_tau)   # (num_quads)
-            ### TODO: Hu: use updated one with updated alpha
-            ### TODO: a3 - alpha_old
+            detla_gammas = jax.vmap(detla_gamma_map)(u_grads_reshape, *cell_internal_vars_updated)  # (num_quads, )
+
+            ## Hu: Hybrid explicit/implicit
             K = vmap_K_fun(a3) # (num_quads)
-            tmp2 = norm_dev_tau - np.sqrt(2. / 3.)*K # (num_quads,)
+            sig0 = jax.vmap(yield_stress_temp)(T_old) # (num_quads)
+            flow_stresses_old = sig0 + K  # (num_quads)
+
+            ## Hu: Totally implicit
+            # F, be_bar, alpha, shape_grads_center, ugrad0_updated, theta
+            _, _, alphas, _, _, _ = jax.vmap(int_vars_map)(u_grads_reshape, *cell_internal_vars_updated)  # (num_quads, )
+            K_new = vmap_K_fun(alphas) # (num_quads)
+            sig0_new = jax.vmap(yield_stress_temp)(T)
+            flow_stresses_new = sig0_new + K_new  # (num_quads)
+
+            # tmp2 = -detla_gammas*np.sqrt(2. / 3.)*flow_stresses_old/self.dt # (num_quads,)
+            tmp2 = -detla_gammas*np.sqrt(2. / 3.)*flow_stresses_new/self.dt # (num_quads,)
             val2 = self.Chi * np.sum(tmp2[:, None, None] * self.fe_T.shape_vals[:, :, None] * cell_JxW_T[:, None, None], axis=0)
-
-            ### Note: It doesn't work right now
             
+            
+            # ### Note: Elastic expansion
+            # epsilon = vmap_compute_lagrangian_strain(u_grads)
+            # epsilon_old = vmap_F_to_lagrangian_strain(a1)
 
-            epsilon = vmap_compute_lagrangian_strain(u_grads)
-            epsilon_old = vmap_F_to_lagrangian_strain(a1)
+            # dtr_dt = np.trace((epsilon - epsilon_old) / self.dt, axis1=1, axis2=2)
 
-
-            dtr_dt = np.trace((epsilon - epsilon_old) / self.dt, axis1=1, axis2=2)
-
-            # print("dtr_dt",dtr_dt.shape)
-
-
-            val2_strain = (
-                self.kappa
-                * self.T0
-                * np.sum(dtr_dt[:, None] * self.fe_T.shape_vals * cell_JxW_T[:, None], axis=0)[
-                    :, None
-                ]
-            )
-
-            # print("val2_strain", val2_strain.shape)
+            # val2_strain = (
+            #     self.kappa
+            #     * self.T0
+            #     * np.sum(dtr_dt[:, None] * self.fe_T.shape_vals * cell_JxW_T[:, None], axis=0)[
+            #         :, None
+            #     ]
+            # )
 
 
 
@@ -576,17 +611,17 @@ class ThermalMechanical(Problem):
         return updated_int_vars
 
 
-    def compute_log_strain(self, sol, int_vars):
-        """Compute logarithmic strain at all Gauss points"""
-        _, _, _, _, compute_logarithmic_strain = self.get_maps()
-        vmap_compute_logarithmic_strain = jax.jit(jax.vmap(jax.vmap(compute_logarithmic_strain)))
+    # def compute_log_strain(self, sol, int_vars):
+    #     """Compute logarithmic strain at all Gauss points"""
+    #     _, _, _, _, compute_logarithmic_strain = self.get_maps()
+    #     vmap_compute_logarithmic_strain = jax.jit(jax.vmap(jax.vmap(compute_logarithmic_strain)))
         
-        u_grads = (np.take(sol, self.fe_u.cells, axis=0)[:, None, :, :, None] *
-                   self.fe_u.shape_grads[:, :, :, None, :])
-        u_grads = np.sum(u_grads, axis=2)
+    #     u_grads = (np.take(sol, self.fe_u.cells, axis=0)[:, None, :, :, None] *
+    #                self.fe_u.shape_grads[:, :, :, None, :])
+    #     u_grads = np.sum(u_grads, axis=2)
         
-        strain = vmap_compute_logarithmic_strain(u_grads, *int_vars)
-        return strain
+    #     strain = vmap_compute_logarithmic_strain(u_grads, *int_vars)
+    #     return strain
 
     def compute_stress(self, sol, int_vars):
         """Compute Cauchy stress at all Gauss points"""

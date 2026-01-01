@@ -12,22 +12,22 @@ from jax_forge.jax_fem.problem import Problem
 # modulus_reducs = np.array([195, 194, 189, 185, 181, 176, 172, 164, 162, 157, 153, 148, 143, 137, 131, 125, 115, 100, 80, 50, 20])/195.
 
 
-### HU: 15-5PH -- 20~600 are correct (317)
-yield_stress_temps = np.array([20, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
-yield_stress_reducs = np.array([1172, 1048, 965, 869, 634, 317, 280, 250, 130, 90, 45, 22, 11, 5])/1172.
+### HU: 15-5PH -- 20~600 are correct (317)  # 1172
+yield_stress_temps = np.array([20,    200,  300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
+yield_stress_reducs = np.array([1172, 1048, 965, 869, 634, 317, 280, 350, 300,  80,   45,   22,   11,   5])/1172.
 
-### HU: 15-5PH -- 20~600 are correct (0.914)
-modulus_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
-modulus_reducs = np.array([1., 0.996, 0.978, 0.963, 0.947, 0.930, 0.914, 0.9, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1])
+### HU: 15-5PH -- 20~600 are correct (0.914) RT E = 196.0e3
+modulus_temps = np.array([ 20, 100,   200,   300,   400,   500,   600,   700,  800,     900,    1000, 1100, 1200, 1300, 1400])
+modulus_reducs = np.array([1., 0.996, 0.978, 0.963, 0.947, 0.930, 0.914, 0.9,  80/196,  56/196, 32/196,  0.4,  0.3,  0.2,  0.1])
+
+## HU: 15-5PH -- 20~600 are based on (UTS - sig0)
+Q_temps = np.array([20,    200,  300,   426,   538,  648,  800,  900,  1000,  1100, 1200, 1300, 1400])
+Q_reducs = np.array([145., 110.,  131., 219.,  276,  101., 250., 200.,  200.,   1.,   1.,   1.,   1.])/145.0
 
 
-## HU: 15-5PH -- 20~600 are based on ChatGPT, waiting for calibration
-Q_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
-Q_reducs = np.array([150., 120., 80., 40., 15., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.])/150.0
-
-## HU: 15-5PH -- 20~600 are based on ChatGPT, waiting for calibration
-b_temps = np.array([20, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400])
-b_reducs = np.array([25., 20., 12., 8., 4., 1., 1., 1., 1., 1., 1., 1., 1., 1., 1.])/25.
+## HU: 15-5PH -- 20~600 are based on ChatGPT
+b_temps = np.array([20,   100, 200, 300, 400, 500, 600, 800, 900, 1000, 1100, 1200, 1300, 1400])
+b_reducs = np.array([25., 20., 12., 8.,  4.,  4.,  4.,  5.,  4.5,  18.0,   1.,   1.,   1.,   1.])/25.
 
 
 # Define the coupling problems.
@@ -62,7 +62,7 @@ class ThermalMechanical(Problem):
 
 
         self.Chi = 0.85
-        self.Q = 150./ (self.S**2)     # Hardening saturation RT
+        self.Q = 145./ (self.S**2)     # Hardening saturation RT
         self.b = 25.      # Hardening rate RT
 
 

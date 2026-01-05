@@ -227,7 +227,7 @@ def meshdata_to_radius2(pv_mesh, a_x, a_theta):
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
-press_info = PressInfo(name="base", width=tool_width_mm, height=20, direction=[0, 1, 0])
+press_info = PressInfo(name="base", width=tool_width_mm, height=30, direction=[0, 0, 1])
 mesh_dict = get_project_mesh_dict()
 proc_mesh_path = mesh_dict["proc_cyl_stock"].get("json_path")
 
@@ -268,13 +268,13 @@ for i in range(1, len(ds)):
 
     # [DEBUG] Plot sim mesh points (safe for headless environments)
     # try:
-    #     pts = sim_handler.mesh.vtk.points
-    #     pv_pts = pv.PolyData(pts)
-    #     plotter = pv.Plotter()
-    #     plotter.add_mesh(pv_pts, render_points_as_spheres=True, point_size=5)
-    #     plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
-    #     plotter.add_axes()
-    #     plotter.show()
+        # pts = sim_handler.mesh.vtk.points
+        # pv_pts = pv.PolyData(pts)
+        # plotter = pv.Plotter()
+        # plotter.add_mesh(pv_pts, render_points_as_spheres=True, point_size=5)
+        # plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
+        # plotter.add_axes()
+        # plotter.show()
     # except Exception as e:
     #     print(f"[DEBUG] Could not plot sim mesh points: {e}")
 

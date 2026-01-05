@@ -43,6 +43,22 @@ class Press:
             )
             / 2.0
         )
+        print("[DEBUG] POST TRANSLATION INSIDE CLASS PRESS")
+        print(f"Billet X-range: {mesh_points_tf[:,0].min()} to {mesh_points_tf[:,0].max()}")
+        print(f"Billet Y-range: {mesh_points_tf[:,1].min()} to {mesh_points_tf[:,1].max()}")
+        print(f"Billet Z-range: {mesh_points_tf[:,2].min()} to {mesh_points_tf[:,2].max()}")
+
+
+        # [DEBUG] Block. Visualize points
+        import pyvista as pv
+        pts = mesh_points_tf
+        pv_pts = pv.PolyData(pts)
+        plotter = pv.Plotter()
+        plotter.add_mesh(pv_pts, render_points_as_spheres=True, point_size=5)
+        plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
+        plotter.add_axes()
+        plotter.add_title('Transformed points inside of class press', font='courier', color='k', font_size=10)
+        plotter.show()
 
         rot, _ = Rotation.align_vectors([[0.0, 0.0, 1.0]], [displacement_vec])
 

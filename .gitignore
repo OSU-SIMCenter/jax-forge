@@ -10,6 +10,7 @@ tmp.obj
 .DS_Store
 /.vscode
 /assets/
+/results/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

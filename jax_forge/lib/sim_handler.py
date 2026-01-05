@@ -201,6 +201,11 @@ class SimulationHandler:
         flattened_vertices = []
         displacements = []
         #TODO - should Press objects be in self.presses so we can access them via sim_handler.presses ?
+        pts = self.mesh.vtk.points
+        print(f"Billet X-range: {pts[:,0].min()} to {pts[:,0].max()}")
+        print(f"Billet Y-range: {pts[:,1].min()} to {pts[:,1].max()}")
+        print(f"Billet Z-range: {pts[:,2].min()} to {pts[:,2].max()}")
+        print(f"Press Translation: {translation_vector}")
         presses = [
             Press(self.mesh, translation_vector, quaternion, force, self.press_info),
             Press(self.mesh, translation_vector, quaternion, -force, self.press_info),
@@ -228,9 +233,9 @@ class SimulationHandler:
         covered_displacement = 0
         second_chance = False
         while time.time() - start_time < timeout:
-            print(f"STEP {i+1}")
+            # print(f"STEP {i+1}")
 
-            print(step_size)
+            # print(step_size)
 
 
             # base cases
@@ -244,7 +249,7 @@ class SimulationHandler:
             try:
                 simulation.update()
             except Exception as e:
-                print(e)
+                # print(e)
                 step_size *= shrink_factor
 
                 if step_size < min_step_size:

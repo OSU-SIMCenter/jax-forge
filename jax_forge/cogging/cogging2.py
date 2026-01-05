@@ -18,7 +18,6 @@ import open3d as o3d
 from forge_data.torch_dataset.forge_dataset import ForgeDataset
 from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
-from jax_forge.utils.utils import get_project_mesh_dict
 from jax_forge.lib.press_info import PressInfo
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -42,7 +41,7 @@ pv_path.mkdir(parents=True, exist_ok=True)
 # Should not exist, but correct some misalignments
 a_x_offset = 57.32  # [mm]
 a_theta_offset = 90  # [deg]
-tool_width_mm = 0.5 * 25.4 # [mm]
+tool_width_mm = 0.5 * 25.4  # [mm]
 
 
 def open3d_to_json(o3d_mesh, json_path):
@@ -85,6 +84,7 @@ def plot_jax_meshcontainer(MeshContainer):
     plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
     plotter.add_axes()
     plotter.show()
+
 
 def forgedata_to_jax_action(ForgeSample):
     """
@@ -156,7 +156,6 @@ def meshdata_to_radius(MeshData, a_x, a_theta):
     return radius, no_intersection_flag
 
 
-
 def forgedata_to_jax_action2(ForgeSample, pv_mesh):
     """
     Converts forgedata actions into a representation for jax
@@ -221,69 +220,54 @@ def meshdata_to_radius2(pv_mesh, a_x, a_theta):
     return radius, no_intersection_flag
 
 
-
-
-
-
 os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
 press_info = PressInfo(name="base", width=tool_width_mm, height=30, direction=[0, 0, 1])
-mesh_dict = get_project_mesh_dict()
-proc_mesh_path = mesh_dict["proc_cyl_stock"].get("json_path")
 
 # Use open3d to read obj from Autodesk Inventor, convert to json for jax-forge.
 mesh = o3d.io.read_triangle_mesh(str(stock_mesh_path))
 open3d_to_json(mesh, json_mesh_path)
-print("Converting mesh from obj to MeshContainer...")
-# proc_mesh = MeshContainer.from_json(proc_mesh_path)
-proc_mesh2 = MeshContainer.from_json(json_mesh_path)
-
+stock_mesh = MeshContainer.from_json(json_mesh_path)
 sim_handler = SimulationHandler(
     press_info=press_info,
-    mesh_data=proc_mesh2,
+    mesh_data=stock_mesh,
     setup_logging=False,
     thermalMechanicalCoupling=False,
 )
 
-x_min = np.round(np.min(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
-x_max = np.round(np.max(sim_handler.mesh.vtk.points[:, 0], axis=-1), 1)
-length = abs(x_max - x_min)
-length_hits = int(length // press_info.width)
 timestep = 0
 
-# [dbg]
-# Visualize the starting mesh to check dimensions
-# plot_jax_meshcontainer(proc_mesh)
-plot_jax_meshcontainer(proc_mesh2)
+# [DEBUG] Visualize the starting mesh to check dimensions
+plot_jax_meshcontainer(stock_mesh)
+
 ds = ForgeDataset(str(h5_path))
 new_mesh = sim_handler.mesh
 for i in range(1, len(ds)):
+
     print(f"Sample {i}")
     forge_sample = ds[i]
     forge_sample.a[0] += a_x_offset
     forge_sample.a[1] += a_theta_offset
+    forge_sample.a[2] += -0.25  # Add depth for vis
     print(f"ForgeSample action: {forge_sample.a}")
     d, t, r = forgedata_to_jax_action2(forge_sample, pv_mesh=pv.wrap(new_mesh.obj))
     print(f"jax-forge action: {d}, {t}, {r}")
 
     # [DEBUG] Plot sim mesh points (safe for headless environments)
     # try:
-        # pts = sim_handler.mesh.vtk.points
-        # pv_pts = pv.PolyData(pts)
-        # plotter = pv.Plotter()
-        # plotter.add_mesh(pv_pts, render_points_as_spheres=True, point_size=5)
-        # plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
-        # plotter.add_axes()
-        # plotter.show()
+    # pts = sim_handler.mesh.vtk.points
+    # pv_pts = pv.PolyData(pts)
+    # plotter = pv.Plotter()
+    # plotter.add_mesh(pv_pts, render_points_as_spheres=True, point_size=5)
+    # plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
+    # plotter.add_axes()
+    # plotter.show()
     # except Exception as e:
     #     print(f"[DEBUG] Could not plot sim mesh points: {e}")
 
-
-    # input("Enter to continue...")
     new_mesh = sim_handler.execute_simulation_adaptive_step(
         force=d, translation_vector=t, quaternion=r
     )
-    # input("Enter to continue...")
     final_meshes = sim_handler.get_unity_result()
 
     # Screenshot block
@@ -298,8 +282,7 @@ for i in range(1, len(ds)):
     except Exception as e:
         print(f"Failed to save screenshot: {e}")
         continue
+
     timestep += 1
     print()
 
-goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
-goal_mesh = pv.read_meshio(goal_mesh_path, file_format="obj")

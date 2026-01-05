@@ -211,7 +211,7 @@ class MeshContainer:
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
     # Defaults: mesh_density=1.5, refinement_factor=2.0, force_delaunay=False
-    def get_volumetric(self, mesh_density=1.0, refinement_factor=0.5, force_delaunay=False) -> "dict":
+    def get_volumetric(self, mesh_density=2.5, refinement_factor=1.0, force_delaunay=False) -> "dict":
 
         """
         Generates a volumetric mesh from the surface mesh.

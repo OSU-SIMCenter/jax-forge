@@ -198,13 +198,15 @@ plot_jax_meshcontainer(stock_mesh)
 ds = ForgeDataset(str(h5_path))
 new_mesh = sim_handler.mesh
 blacklist = {
-    *range(14, 32),
+    # *range(14, 32),
     *range(31 + 17, 31 + 17 + 45),
     *range(31 + 17 + 45 + 17, 31 + 17 + 45 + 17 + 20),
 }
 print(f"Blacklist: {blacklist}")
 for i in range(1, len(ds)):
+    timestep += 1
     if i in blacklist:
+        print(f"Skipping Sample {i}: Found im blacklist")
         continue
 
     print("="*36)
@@ -219,6 +221,10 @@ for i in range(1, len(ds)):
 
     if d <= 0.01:
         print(f"Skipping Sample {i}: No depth detected (force={d})")
+        continue
+
+    if forge_sample.a[0] >= 98:
+        print(f"Skipping Sample {i}: a_x is too large")
         continue
 
     print(f"ForgeSample action: {forge_sample.a}")
@@ -244,6 +250,5 @@ for i in range(1, len(ds)):
         print(f"Failed to save screenshot: {e}")
         continue
 
-    timestep += 1
 
     print()

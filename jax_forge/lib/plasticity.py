@@ -141,13 +141,13 @@ class Plasticity_constitutive(Problem):
             F-bar method for volumetric locking prevention
             """
             
-            # Material parameters
-            E = 100.e3   # Young's modulus
-            sig0 = 100.0 # Initial yield stress
-            Q = 593.     # Hardening saturation
-            b = 7.5      # Hardening rate
+            # Material parameters at 900K
+            E = 196.e3   # Young's modulus
+            sig0 = 300.0 # Initial yield stress
+            Q = 200.     # Hardening saturation
+            b = 4.5      # Hardening rate
             
-            nu = 0.3
+            nu = 0.272
             K = E / (3. * (1. - 2. * nu))  # Bulk modulus
             G = E / (2. * (1. + nu))        # Shear modulus
 
@@ -416,25 +416,25 @@ class Plasticity_constitutive(Problem):
 #### Hu: Plasticity_isotropic
 class Plasticity(Plasticity_constitutive):
     def set_params(self, params):
-            int_vars, scale, sol, rho_ini = params
-            scale = jax.lax.stop_gradient(scale)
-            int_vars = jax.lax.stop_gradient(int_vars)
-            sol = jax.lax.stop_gradient(sol)
-            self.scale = scale
-            a1, a2, a3, a4, a5, a6 = int_vars
-            # p_mag = self.pressure_mag * np.ones((len(self.boundary_inds_list[0]), self.fes[0].num_face_quads))
+        int_vars, scale, sol, rho_ini = params
+        scale = jax.lax.stop_gradient(scale)
+        int_vars = jax.lax.stop_gradient(int_vars)
+        sol = jax.lax.stop_gradient(sol)
+        self.scale = scale
+        a1, a2, a3, a4, a5, a6 = int_vars
+        # p_mag = self.pressure_mag * np.ones((len(self.boundary_inds_list[0]), self.fes[0].num_face_quads))
 
-            ### Hu: TODO: This unnecessary right now
-            # scales = scale * np.ones((len(self.boundary_inds_list[0]), self.fes[0].num_face_quads))
-            scales = scale * onp.ones((len(self.fes[0].cells), self.fes[0].num_quads))
+        ### Hu: TODO: This unnecessary right now
+        # scales = scale * np.ones((len(self.boundary_inds_list[0]), self.fes[0].num_face_quads))
+        scales = scale * onp.ones((len(self.fes[0].cells), self.fes[0].num_quads))
 
-            # self.update_nanson_scale(sol)
-            # sol_quad_surface = self.fes[0].convert_from_dof_to_face_quad(sol, self.boundary_inds_list[0])
-            # norm_quad_surface = self.fes[0].get_physical_surface_norm(sol_quad_surface, self.boundary_inds_list[0])
-            # self.internal_vars_surfaces = [[scales, norm_quad_surface]]
+        # self.update_nanson_scale(sol)
+        # sol_quad_surface = self.fes[0].convert_from_dof_to_face_quad(sol, self.boundary_inds_list[0])
+        # norm_quad_surface = self.fes[0].get_physical_surface_norm(sol_quad_surface, self.boundary_inds_list[0])
+        # self.internal_vars_surfaces = [[scales, norm_quad_surface]]
 
-            full_params = np.ones((self.fe.num_cells, len(rho_ini)))
-            full_params = full_params.at[self.fe.flex_inds].set(rho_ini)
-            self.thetas = np.repeat(full_params[:, None, :], self.fe.num_quads, axis=1)
-            self.internal_vars = [a1, a2, a3, a4, a5, self.thetas]
+        full_params = np.ones((self.fe.num_cells, len(rho_ini)))
+        full_params = full_params.at[self.fe.flex_inds].set(rho_ini)
+        self.thetas = np.repeat(full_params[:, None, :], self.fe.num_quads, axis=1)
+        self.internal_vars = [a1, a2, a3, a4, a5, self.thetas]
 

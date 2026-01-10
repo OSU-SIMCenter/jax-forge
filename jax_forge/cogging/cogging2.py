@@ -46,12 +46,14 @@ pv_path = results_path / "pyvista"
 debug_raytrace_path = pv_path / "debug" / "raytrace"
 results_mesh_path_obj = results_path / "mesh_obj"
 results_mesh_path_vtk = results_path / "mesh_vtk"
+pv_mesh0_plot_path = pv_path / "debug" / "mesh0"
 
 results_path.mkdir(parents=True, exist_ok=True)
 pv_path.mkdir(parents=True, exist_ok=True)
 debug_raytrace_path.mkdir(parents=True, exist_ok=True)
 results_mesh_path_obj.mkdir(parents=True, exist_ok=True)
 results_mesh_path_vtk.mkdir(parents=True, exist_ok=True)
+pv_mesh0_plot_path.mkdir(parents=True, exist_ok=True)
 
 # --- Global offsets/variables ---
 # Should not exist, but correct some misalignments
@@ -86,7 +88,7 @@ def plot_jax_meshcontainer(MeshContainer):
     plotter.add_axes()
     plotter.set_background("white")
     plotter.camera_position = "iso"
-    fname = pv_path / "mesh_surface.png"
+    fname = pv_mesh0_plot_path / "mesh_surface.png"
     plotter.screenshot(str(fname))
     plotter.close()
     # plotter.show()
@@ -99,7 +101,7 @@ def plot_jax_meshcontainer(MeshContainer):
     plotter.add_axes()
     plotter.set_background("white")
     plotter.camera_position = "iso"
-    fname = pv_path / "mesh_volume.png"
+    fname = pv_mesh0_plot_path / "mesh_volume.png"
     plotter.screenshot(str(fname))
     plotter.close()
     # plotter.show()
@@ -113,7 +115,7 @@ def plot_jax_meshcontainer(MeshContainer):
     plotter.set_background("white")
     plotter.camera_position = "iso"
 
-    fname = pv_path / "mesh_points.png"
+    fname = pv_mesh0_plot_path / "mesh_points.png"
     plotter.screenshot(str(fname))
     plotter.close()
     # plotter.show()
@@ -277,7 +279,7 @@ for i in range(1, len(ds)):
     forge_sample = ds[i]
     forge_sample.a[0] += a_x_offset
     forge_sample.a[1] += a_theta_offset
-    forge_sample.a[2] += -2.5
+    forge_sample.a[2] += -0.0
     forge_sample.a[0] *= scale_factor
     forge_sample.a[1] *= 1
     forge_sample.a[2] *= scale_factor

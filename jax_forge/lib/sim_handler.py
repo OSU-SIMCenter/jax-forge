@@ -190,7 +190,7 @@ class SimulationHandler:
 
 
         min_step_size: float = 1e-3
-        max_step_size: float = 0.5
+        max_step_size: float = 0.02
         growth_factor: float = 1.5
 
         shrink_factor: float = 0.5

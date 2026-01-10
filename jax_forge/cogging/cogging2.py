@@ -40,7 +40,7 @@ stock_mesh_path = assets_dir / "0104-00_jaxforge_stock.obj"
 json_mesh_path = stock_mesh_path.with_suffix(".json")
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 data_path = project_root / "data" / "cogging2"
-h5_path = data_path / "0106_dogbone0.h5"
+h5_path = data_path / "0106_dogbone1.h5"
 results_path = project_root / "results" / "cogging2" / timestamp
 pv_path = results_path / "pyvista"
 debug_raytrace_path = pv_path / "debug" / "raytrace"
@@ -267,7 +267,7 @@ if h5_path.name == "0106_1130Dogbone.h5":
 else:
     blacklist = {}
 print(f"Blacklist: {blacklist}")
-for i in range(1, len(ds)):
+for i in range(0, len(ds)):
     timestep += 1
     if i in blacklist:
         print(f"Skipping Sample {i}: Found in blacklist")

@@ -8,12 +8,13 @@ from datetime import datetime
 import json
 import os
 
-os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+# os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
 from pathlib import Path
 import warnings
 import gmsh
 
+import meshio
 import pyvista as pv
 from scipy.spatial.transform import Rotation
 import numpy as np
@@ -43,10 +44,14 @@ h5_path = data_path / "0106_dogbone0.h5"
 results_path = project_root / "results" / "cogging2" / timestamp
 pv_path = results_path / "pyvista"
 debug_raytrace_path = pv_path / "debug" / "raytrace"
+results_mesh_path_obj = results_path / "mesh_obj"
+results_mesh_path_vtk = results_path / "mesh_vtk"
+
 results_path.mkdir(parents=True, exist_ok=True)
 pv_path.mkdir(parents=True, exist_ok=True)
 debug_raytrace_path.mkdir(parents=True, exist_ok=True)
-
+results_mesh_path_obj.mkdir(parents=True, exist_ok=True)
+results_mesh_path_vtk.mkdir(parents=True, exist_ok=True)
 
 # --- Global offsets/variables ---
 # Should not exist, but correct some misalignments
@@ -54,6 +59,7 @@ a_x_offset = 57.32  # [mm]
 a_theta_offset = 0  # [deg]
 tool_width_mm = 0.5 * 25.4  # [mm]
 timestep = 0
+scale_factor = 1/10.0 
 
 
 def open3d_to_json(o3d_mesh, json_path):
@@ -147,8 +153,8 @@ def meshdata_to_radius2(pv_mesh, a_x, a_theta):
     Casts n rays across the width of the tool (a_x +- tool_width/2), returns largest radius.
     """
     n = 100
-    x_start = a_x - (tool_width_mm / 2)
-    x_end = a_x + (tool_width_mm / 2)
+    x_start = a_x - (tool_width_mm*scale_factor / 2)
+    x_end = a_x + (tool_width_mm*scale_factor / 2)
     x_samples = np.linspace(x_start, x_end, n)
 
     pv_mesh = pv_mesh.extract_surface()
@@ -197,7 +203,7 @@ def meshdata_to_radius2(pv_mesh, a_x, a_theta):
 
 
 
-press_info = PressInfo(name="base", width=tool_width_mm, height=30, direction=[0, 1, 0])
+press_info = PressInfo(name="base", width=tool_width_mm*scale_factor, height=30, direction=[0, 1, 0])
 
 # Use open3d to read obj from Autodesk Inventor, convert to json for jax-forge.
 mesh = o3d.io.read_triangle_mesh(str(stock_mesh_path))
@@ -230,7 +236,10 @@ stats = stock_mesh_refine.get_volumetric(
 gmsh.finalize()
 
 print("refined stats:", stats)
-
+# SCALE BLOCK: Testing to see if scaling the mesh down helps convergence
+stock_mesh_refine.vtk.points *= scale_factor
+if hasattr(stock_mesh_refine, 'obj') and stock_mesh_refine.obj is not None:
+    stock_mesh_refine.obj.points *= scale_factor
 
 sim_handler = SimulationHandler(
     press_info=press_info,
@@ -269,6 +278,9 @@ for i in range(1, len(ds)):
     forge_sample.a[0] += a_x_offset
     forge_sample.a[1] += a_theta_offset
     forge_sample.a[2] += -2.5
+    forge_sample.a[0] *= scale_factor
+    forge_sample.a[1] *= 1
+    forge_sample.a[2] *= scale_factor
 
     d, t, r = forgedata_to_jax_action2(forge_sample, pv_mesh=pv.wrap(new_mesh.obj))
 
@@ -289,6 +301,13 @@ for i in range(1, len(ds)):
     final_meshes = sim_handler.get_unity_result()
 
     # TODO: For long action sequences we will need to add remeshing occasionally here.
+
+    # Save mesh block
+    try:
+        meshio.write(str(results_mesh_path_obj / f"sim{timestep:04d}.obj"), new_mesh.obj)
+        meshio.write(str(results_mesh_path_vtk  / f"sim{timestep:04d}.vtk"), new_mesh.vtk)
+    except Exception as e:
+        print(f"Failed to save meshes at step {timestep}: {e}")
 
     # Screenshot block
     try:

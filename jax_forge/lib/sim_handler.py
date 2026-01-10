@@ -182,7 +182,7 @@ class SimulationHandler:
         force: float,
         quaternion: "list[float]",
         translation_vector: "list[float]",
-        initial_step_size: float = 0.03,
+        initial_step_size: float = 0.5,
     ) -> MeshContainer:
         # --------------------------SETUP--------------------------
         self.__setup_logging()
@@ -190,7 +190,7 @@ class SimulationHandler:
 
 
         min_step_size: float = 1e-3
-        max_step_size: float = 0.1
+        max_step_size: float = 0.5
         growth_factor: float = 1.5
 
         shrink_factor: float = 0.5
@@ -233,9 +233,10 @@ class SimulationHandler:
         covered_displacement = 0
         second_chance = False
         while time.time() - start_time < timeout:
-            # print(f"STEP {i+1}")
+            print(f"STEP {i+1}")
 
-            # print(step_size)
+            print(f"step_size: {step_size}")
+            print(f"covered_displacement: {covered_displacement}")
 
 
             # base cases
@@ -294,6 +295,22 @@ class SimulationHandler:
             flattened_vertices.extend(self.mesh.serialize_obj()["Vertices"])
             i += 1
 
+
+        gap = force - covered_displacement
+        if gap > 1e-5:  # If we didn't reach the target
+            if time.time() - start_time >= timeout:
+                reason = f"TIMEOUT reached after {timeout}s"
+            elif step_size < min_step_size:
+                reason = f"CONVERGENCE FAILURE (Step size dropped below {min_step_size})"
+            else:
+                reason = "UNKNOWN ABORT"
+                
+            print("\n[!] WARNING: Simulation did not finish deformation!")
+            print(f"    Reason: {reason}")
+            print(f"    Requested: {force:.4f}mm | Achieved: {covered_displacement:.4f}mm")
+            print(f"    Remaining: {gap:.4f}mm\n")
+        else:
+            print(f"Successfully reached target depth of {force}mm in {i} steps.")
         result_surface_mesh = self.mesh.serialize_obj()
         self.unity_result = {
             "Vertices": flattened_vertices,

@@ -15,7 +15,8 @@ import yaml
 import math
 import json
 from tqdm import tqdm
-
+pv.OFF_SCREEN = True
+pv.start_xvfb()
 
 def init_run(db):
     series_id = str(uuid.uuid4())

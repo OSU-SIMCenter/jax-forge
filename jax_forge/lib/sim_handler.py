@@ -189,7 +189,7 @@ class SimulationHandler:
         self.__wait_for_setup()
 
 
-        min_step_size: float = 1e-2
+        min_step_size: float = 1e-3
         max_step_size: float = 0.1
         growth_factor: float = 1.5
 

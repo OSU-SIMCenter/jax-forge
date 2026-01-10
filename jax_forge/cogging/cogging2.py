@@ -7,8 +7,12 @@ Requires ForgeData repository to be installed in your python environment
 from datetime import datetime
 import json
 import os
+
+os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+
 from pathlib import Path
 import warnings
+import gmsh
 
 import pyvista as pv
 from scipy.spatial.transform import Rotation
@@ -20,6 +24,7 @@ from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.lib.press_info import PressInfo
 
+from jax_forge.utils.utils import get_jaxforge_root
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 warnings.filterwarnings("ignore", category=RuntimeWarning)
@@ -34,7 +39,7 @@ stock_mesh_path = assets_dir / "0104-00_jaxforge_stock.obj"
 json_mesh_path = stock_mesh_path.with_suffix(".json")
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 data_path = project_root / "data" / "cogging2"
-h5_path = data_path / "0106_1130Dogbone.h5"
+h5_path = data_path / "0106_dogbone0.h5"
 results_path = project_root / "results" / "cogging2" / timestamp
 pv_path = results_path / "pyvista"
 debug_raytrace_path = pv_path / "debug" / "raytrace"
@@ -64,7 +69,6 @@ def open3d_to_json(o3d_mesh, json_path):
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(data, f)
     # Pull from tensor into numpy
-
     # Serialize into json
 
 
@@ -74,7 +78,12 @@ def plot_jax_meshcontainer(MeshContainer):
     plotter.add_mesh(pvm, show_edges=True)
     plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
     plotter.add_axes()
-    plotter.show()
+    plotter.set_background("white")
+    plotter.camera_position = "iso"
+    fname = pv_path / "mesh_surface.png"
+    plotter.screenshot(str(fname))
+    plotter.close()
+    # plotter.show()
 
     # Now, show vtk mesh...
     pvm = pv.wrap(MeshContainer.vtk)
@@ -82,7 +91,12 @@ def plot_jax_meshcontainer(MeshContainer):
     plotter.add_mesh(pvm, show_edges=True)
     plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
     plotter.add_axes()
-    plotter.show()
+    plotter.set_background("white")
+    plotter.camera_position = "iso"
+    fname = pv_path / "mesh_volume.png"
+    plotter.screenshot(str(fname))
+    plotter.close()
+    # plotter.show()
 
     pts = sim_handler.mesh.vtk.points
     pv_pts = pv.PolyData(pts)
@@ -90,7 +104,13 @@ def plot_jax_meshcontainer(MeshContainer):
     plotter.add_mesh(pv_pts, render_points_as_spheres=True, point_size=5)
     plotter.show_grid(grid="back", location="outer", color="lightgrey", font_size=10)
     plotter.add_axes()
-    plotter.show()
+    plotter.set_background("white")
+    plotter.camera_position = "iso"
+
+    fname = pv_path / "mesh_points.png"
+    plotter.screenshot(str(fname))
+    plotter.close()
+    # plotter.show()
 
 
 def forgedata_to_jax_action2(ForgeSample, pv_mesh):
@@ -175,7 +195,7 @@ def meshdata_to_radius2(pv_mesh, a_x, a_theta):
     return max_radius, no_intersection_flag
 
 
-os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+
 
 press_info = PressInfo(name="base", width=tool_width_mm, height=30, direction=[0, 1, 0])
 
@@ -183,9 +203,38 @@ press_info = PressInfo(name="base", width=tool_width_mm, height=30, direction=[0
 mesh = o3d.io.read_triangle_mesh(str(stock_mesh_path))
 open3d_to_json(mesh, json_mesh_path)
 stock_mesh = MeshContainer.from_json(json_mesh_path)
+
+
+
+#### Hu: Refine mesh before applying actions
+surf_json = stock_mesh.serialize_obj()
+gmsh.initialize()
+gmsh.option.setNumber("General.Verbosity", 0)
+stock_mesh_refine = MeshContainer(
+    surf_json,
+    is_json=True,
+    is_surface=True,
+    standalone=True,
+    tmp_filepath=get_jaxforge_root() / Path("jax_forge/tmp"),  # 你也可以给一个新的 tmp 目录，避免并行覆盖
+)
+
+gmsh.option.setNumber("General.Terminal", 1)
+gmsh.option.setNumber("General.Verbosity", 4)
+
+stats = stock_mesh_refine.get_volumetric(
+    mesh_density=2.0,
+    refinement_factor=1.2,
+    force_delaunay=False,
+)
+
+gmsh.finalize()
+
+print("refined stats:", stats)
+
+
 sim_handler = SimulationHandler(
     press_info=press_info,
-    mesh_data=stock_mesh,
+    mesh_data=stock_mesh_refine,
     setup_logging=False,
     thermalMechanicalCoupling=False,
 )
@@ -197,16 +246,20 @@ plot_jax_meshcontainer(stock_mesh)
 
 ds = ForgeDataset(str(h5_path))
 new_mesh = sim_handler.mesh
-blacklist = {
-    # *range(14, 32),
-    *range(31 + 17, 31 + 17 + 45),
-    *range(31 + 17 + 45 + 17, 31 + 17 + 45 + 17 + 20),
-}
+
+if h5_path.name == "0106_1130Dogbone.h5":
+    blacklist = {
+        # *range(14, 32),
+        *range(31 + 17, 31 + 17 + 45),
+        *range(31 + 17 + 45 + 17, 31 + 17 + 45 + 17 + 20),
+    }
+else:
+    blacklist = {}
 print(f"Blacklist: {blacklist}")
 for i in range(1, len(ds)):
     timestep += 1
     if i in blacklist:
-        print(f"Skipping Sample {i}: Found im blacklist")
+        print(f"Skipping Sample {i}: Found in blacklist")
         continue
 
     print("="*36)
@@ -215,7 +268,7 @@ for i in range(1, len(ds)):
     forge_sample = ds[i]
     forge_sample.a[0] += a_x_offset
     forge_sample.a[1] += a_theta_offset
-    forge_sample.a[2] += -0.0
+    forge_sample.a[2] += -2.5
 
     d, t, r = forgedata_to_jax_action2(forge_sample, pv_mesh=pv.wrap(new_mesh.obj))
 

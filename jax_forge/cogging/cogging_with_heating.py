@@ -1,11 +1,13 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+# os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+from pathlib import Path
+from typing import Dict, List, Tuple
 
 from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
 # from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
-from jax_forge.utils.utils import get_jaxforge_root, get_project_mesh_dict
+# from jax_forge.utils.utils import get_jaxforge_root, get_project_mesh_dict
 
 from jax_forge.data_storage.series_viewer import visualize_series_parallel
 
@@ -19,6 +21,37 @@ import uuid
 import glob
 import yaml
 
+def get_jaxforge_root() -> Path:
+    return Path(__file__).parent.parent.parent
+# ------- Mesh Path Definitions -------- #
+def get_project_mesh_dict() -> Dict:
+    mesh_path = get_jaxforge_root() / "jax_forge" / "meshes"
+    obj_mesh_path = mesh_path / "obj"
+    json_mesh_path = mesh_path / "json"
+
+    
+    mesh_names = ["proc_cyl_stock", 
+                       "ref_cyl_stock", 
+                       "target_rect", 
+                       "target_totempole1"]
+    
+    descs = ["Basic cylindrical stock with excess length",
+             "Reference volume cylindrical stock for volume calculations",
+             "Totempole made by Brian, manufactured on the AgilityForge on 02/06/2025 \
+                                                            Cyl -> Oct -> Rect Faces",
+              "Placeholder for Tie_Rod Geo"]
+    mesh_dict = {}
+    for i, (name, desc) in enumerate(zip(mesh_names,descs)):
+        mesh_dict.update({
+             name: {
+            "mesh_id" : i,
+            "desc" : desc,
+            "obj_path" : obj_mesh_path / f"{name}.obj",
+            "json_path" : json_mesh_path / f"{name}.json"
+            }
+        })
+    
+    return mesh_dict
 
 
 # yaml_path = "jax-forge/configs/cogging.yml"

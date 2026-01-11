@@ -1,6 +1,16 @@
 /data
-/jax_forge/tmpviz/
-/jax_forge/tmp/
+/jax_forge/tmpviz
+/jax_forge/tmp
+jax_forge/notebooks/figures
+/data/runs
+/data/gifs
+/data/csv
+.devcontainer
+tmp.obj
+.DS_Store
+/.vscode
+/assets/
+/results/
 
 /jaxforge/data/runs
 /data/runs

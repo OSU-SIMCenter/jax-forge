@@ -221,7 +221,7 @@ class MeshContainer:
         ar_np = le / (ha + 1e-12)
         return np.max(ar_np), np.mean(ar_np)
 
-    def get_volumetric(self, mesh_density=1.5, refinement_factor=6.0, force_delaunay=False) -> "dict":
+    def get_volumetric(self, mesh_density=2.5, refinement_factor=1.0, force_delaunay=False) -> "dict":
         stl_path = str(self.tmp_stl)
         vtk_path = str(self.tmp_vtk)
         self.obj.write(stl_path)

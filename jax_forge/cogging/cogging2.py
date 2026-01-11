@@ -15,9 +15,12 @@ import warnings
 import gmsh
 
 import meshio
+from more_itertools import sample
 import pyvista as pv
 from scipy.spatial.transform import Rotation
 import numpy as np
+import matplotlib
+import matplotlib.pyplot as plt
 import open3d as o3d
 import torch
 
@@ -32,7 +35,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning)
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 pv.OFF_SCREEN = True
 pv.start_xvfb()
-
+matplotlib.use('Agg')
 
 script_dir = Path(__file__).resolve().parent
 project_root = script_dir.parent.parent
@@ -48,6 +51,7 @@ debug_raytrace_path = pv_path / "debug" / "raytrace"
 results_mesh_path_obj = results_path / "mesh_obj"
 results_mesh_path_vtk = results_path / "mesh_vtk"
 pv_mesh0_plot_path = pv_path / "debug" / "mesh0"
+plt_path = results_path / "plots"
 
 results_path.mkdir(parents=True, exist_ok=True)
 pv_path.mkdir(parents=True, exist_ok=True)
@@ -55,6 +59,7 @@ debug_raytrace_path.mkdir(parents=True, exist_ok=True)
 results_mesh_path_obj.mkdir(parents=True, exist_ok=True)
 results_mesh_path_vtk.mkdir(parents=True, exist_ok=True)
 pv_mesh0_plot_path.mkdir(parents=True, exist_ok=True)
+plt_path.mkdir(parents=True, exist_ok=True)
 
 # --- Global offsets/variables ---
 # Should not exist, but correct some misalignments
@@ -203,7 +208,48 @@ def meshdata_to_radius2(pv_mesh, a_x, a_theta):
 
     return max_radius, no_intersection_flag
 
+def plot_forge_data(datapoint, save_path="forge_plot.png"):
 
+    t = datapoint.t.numpy()
+    load = datapoint.load.numpy()
+    stroke = datapoint.stroke.numpy()
+    t_thermal = datapoint.t_thermal.numpy() # Shape: [5011]
+    T0_full = datapoint.T_0_t.numpy()      # Shape: [5011]
+    T1_full = datapoint.T_1_t.numpy()      # Shape: [5011]
+
+    T0_synced = np.interp(t, t_thermal, T0_full)
+    T1_synced = np.interp(t, t_thermal, T1_full)
+
+    fig, ax1 = plt.subplots(figsize=(10, 6))
+    plt.subplots_adjust(right=0.75)
+
+    ax1.set_xlabel("Time [s]", fontsize=12)
+    ax1.set_ylabel("Load [kN]", color="tab:blue", fontsize=12)
+    line1 = ax1.plot(t, load, color="tab:blue", linewidth=2, label="Load")
+    ax1.tick_params(axis="y", labelcolor="tab:blue")
+    ax1.grid(True, linestyle="--", alpha=0.7)
+
+    ax2 = ax1.twinx()
+    ax2.set_ylabel("Stroke [mm]", color="tab:red", fontsize=12)
+    line2 = ax2.plot(t, stroke, color="tab:red", linewidth=2, linestyle="--", label="Stroke")
+    ax2.tick_params(axis="y", labelcolor="tab:red")
+
+    ax3 = ax1.twinx()
+    ax3.spines.right.set_position(("axes", 1.15))
+    ax3.set_ylabel("Temperature [°C]", color="tab:green", fontsize=12)
+    line3 = ax3.plot(t, T0_synced, color="tab:green", linewidth=2, linestyle="-.", label="Temp T0")
+    ax3.tick_params(axis="y", labelcolor="tab:green")
+    line4 = ax3.plot(t, T1_synced, color="tab:green", linewidth=2, linestyle="-", label="Temp T1")
+
+    lines = line1 + line2 + line3 + line4
+    labels = [ln.get_label() for ln in lines]
+    ax1.legend(lines, labels, loc="upper left")
+
+    plt.title(f"Forge Sample: Load, Stroke & Temperature\n{datapoint.path}", fontsize=14)
+    
+    plt.savefig(save_path, dpi=300, bbox_inches='tight')
+    plt.close(fig)
+    print(f"Plot saved successfully to: {save_path}")
 
 
 press_info = PressInfo(name="base", width=tool_width_mm*scale_factor, height=30, direction=[0, 1, 0])
@@ -285,7 +331,7 @@ for i in range(0, len(ds)):
             print(f"{key}: {value}")
 
     # Plot the temperature of the tool over time
-    
+    plot_forge_data(ds[i], save_path=str(plt_path / f"forge_sample_{i:04d}.png"))
 
     forge_sample = ds[i]
     forge_sample.a[0] += a_x_offset

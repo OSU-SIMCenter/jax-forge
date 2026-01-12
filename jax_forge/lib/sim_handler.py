@@ -5,6 +5,8 @@ import time
 import threading
 import atexit
 
+import os
+
 from jax_forge.lib.press import Press
 from jax_forge.lib.plasticity_sim import PlasticitySim
 from jax_forge.lib.plasticity import Plasticity
@@ -16,6 +18,7 @@ from jax_forge.lib.press_info import PressInfo
 
 from jax_forge.jax_fem.solver import solver
 from jax_forge.lib.utilities import get_dirichlet_bc_info
+from jax_forge.jax_fem.utils import save_sol
 
 import numpy as onp
 
@@ -141,6 +144,10 @@ class SimulationHandler:
                 "Times": [0]
             }
         return self.temperature_result
+
+
+    
+
 
     def swap_press(self, press_info: PressInfo):
         self.press_info = press_info
@@ -374,6 +381,22 @@ class SimulationHandler:
         print(covered_displacement)
         print()
 
+        print("Computing von Mises stress...")
+        int_vars_stress = self.problem.internal_vars
+        sol = simulation.sol_list
+        sigma = self.problem.compute_stress(sol[0], int_vars_stress)
+        sigmas_corr = sigma.mean(axis=1)
+        ## Hu: (num_cells, 3, 3)
+        von_mises = self.problem.compute_von_mises(sigmas_corr)
+
+        ## Hu: For debugging...
+        # crt_file_path = os.path.dirname(__file__)
+        # vtk_dir = os.path.join(crt_file_path, 'debug')
+        # print("vtk_dir", vtk_dir)
+        # vtk_path = os.path.join(vtk_dir, f"vM.vtu")
+        # save_sol(self.problem.fes[0], sol[1], vtk_path, point_infos=[('u', sol[0])], cell_infos=[('Stress: von Mises', von_mises)])
+
+
         if isinstance(self.problem, ThermalMechanical):
             surface_inds = onp.unique(self.mesh.extract_faces().flatten())
             current_temperature_field = ((simulation.sol_list[1]+self.problem.T0).reshape(-1))
@@ -399,7 +422,9 @@ class SimulationHandler:
         threading.Thread(target=self._setup_jax, daemon=True).start()
 
         return self.mesh
-    
+
+        
+
     def execute_simulation_adaptive_step_heating(
         self,
         duration: float,

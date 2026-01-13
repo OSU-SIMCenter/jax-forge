@@ -40,7 +40,7 @@ stock_mesh_path = assets_dir / "0104-00_jaxforge_stock.obj"
 json_mesh_path = stock_mesh_path.with_suffix(".json")
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 data_path = project_root / "data" / "cogging2"
-h5_path = data_path / "0106_dogbone1.h5"
+h5_path = data_path / "0106_dogbone0.h5"
 results_path = project_root / "results" / "cogging2" / timestamp
 pv_path = results_path / "pyvista"
 debug_raytrace_path = pv_path / "debug" / "raytrace"
@@ -257,7 +257,7 @@ plot_jax_meshcontainer(stock_mesh)
 
 ds = ForgeDataset(str(h5_path))
 new_mesh = sim_handler.mesh
-
+print(f"There are {len(ds)} data points in the database.")
 if h5_path.name == "0106_1130Dogbone.h5":
     blacklist = {
         # *range(14, 32),

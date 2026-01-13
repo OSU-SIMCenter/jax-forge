@@ -223,7 +223,7 @@ class SimulationHandler:
         # --------------------------SETUP--------------------------
         self.__setup_logging()
         self.__wait_for_setup()
-
+        print(f"Force being sent to press class: {force}")
         presses = [
             Press(self.mesh, translation_vector, quaternion, force, self.press_info),
             Press(self.mesh, translation_vector, quaternion, -force, self.press_info),
@@ -388,6 +388,7 @@ class SimulationHandler:
         sigmas_corr = sigma.mean(axis=1)
         ## Hu: (num_cells, 3, 3)
         von_mises = self.problem.compute_von_mises(sigmas_corr)
+        print(f"Covered displacement: {covered_displacement}")
 
         ## Hu: For debugging...
         # crt_file_path = os.path.dirname(__file__)
@@ -475,12 +476,13 @@ class SimulationHandler:
         cool_step = False
         err_count = 0
         res_count = 0
-        
+
         while time.time() - start_time < timeout:
             if covered_displacement >= (duration - 0.00001):
                 if cool_step: break
                 cool_step = True
             print(f"STEP {i+1}")
+            print("step_size", step_size)
             # base cases
             if covered_displacement + step_size > duration:
                 step_size = duration - covered_displacement

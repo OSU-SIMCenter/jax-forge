@@ -363,6 +363,7 @@ for i in range(0, len(ds)):
     lower_heating_bound = max_length - (0.2 *max_length)  # Last 10% of part length
     heating_bnd = [lower_heating_bound, max_length]
     if i == 0:
+        print("\n\n\n\nExecuting heating step...")
         heated_mesh = sim_handler.execute_simulation_adaptive_step_heating(
             duration=20,
             quaternion=r,
@@ -384,6 +385,7 @@ for i in range(0, len(ds)):
         mesh.point_data["Temperature"] = np.asarray(heated_final_meshes["Temperatures"]) - 293-20
         mesh.save(str(temperature_field_path / f"sim{timestep:04d}_heated_mesh_result.vtp"))
 
+    print("\n\n\n\nExecuting deformation step...")
     new_mesh = sim_handler.execute_simulation_adaptive_step(
         force=d, translation_vector=t, quaternion=r
     )

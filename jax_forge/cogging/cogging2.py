@@ -44,7 +44,7 @@ stock_mesh_path = assets_dir / "0104-00_jaxforge_stock.obj"
 json_mesh_path = stock_mesh_path.with_suffix(".json")
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 data_path = project_root / "data" / "cogging2"
-h5_path = data_path / "0106_dogbone1.h5"
+h5_path = data_path / "0106_dogbone0.h5"
 results_path = project_root / "results" / "cogging2" / timestamp
 pv_path = results_path / "pyvista"
 debug_raytrace_path = pv_path / "debug" / "raytrace"
@@ -52,6 +52,7 @@ results_mesh_path_obj = results_path / "mesh_obj"
 results_mesh_path_vtk = results_path / "mesh_vtk"
 pv_mesh0_plot_path = pv_path / "debug" / "mesh0"
 plt_path = results_path / "plots"
+temperature_field_path = results_path / "temperature_fields"
 
 results_path.mkdir(parents=True, exist_ok=True)
 pv_path.mkdir(parents=True, exist_ok=True)
@@ -60,6 +61,7 @@ results_mesh_path_obj.mkdir(parents=True, exist_ok=True)
 results_mesh_path_vtk.mkdir(parents=True, exist_ok=True)
 pv_mesh0_plot_path.mkdir(parents=True, exist_ok=True)
 plt_path.mkdir(parents=True, exist_ok=True)
+temperature_field_path.mkdir(parents=True, exist_ok=True)
 
 # --- Global offsets/variables ---
 # Should not exist, but correct some misalignments
@@ -331,7 +333,7 @@ for i in range(0, len(ds)):
             print(f"{key}: {value}")
 
     # Plot the temperature of the tool over time
-    plot_forge_data(ds[i], save_path=str(plt_path / f"forge_sample_{i:04d}.png"))
+    # plot_forge_data(ds[i], save_path=str(plt_path / f"forge_sample_{i:04d}.png"))
 
     forge_sample = ds[i]
     forge_sample.a[0] += a_x_offset
@@ -353,6 +355,34 @@ for i in range(0, len(ds)):
 
     print(f"ForgeSample action: {forge_sample.a}")
     print(f"jax-forge action: {d}, {t}, {r}")
+
+    # Carry out thermal cycle
+    T_kelvin = forge_sample.T_1_t.numpy().max() + 273.15
+    Power = T_kelvin - 293
+    max_length = new_mesh.vtk.points[:, 0].max()
+    lower_heating_bound = max_length - (0.2 *max_length)  # Last 10% of part length
+    heating_bnd = [lower_heating_bound, max_length]
+    if i == 0:
+        heated_mesh = sim_handler.execute_simulation_adaptive_step_heating(
+            duration=20,
+            quaternion=r,
+            translation_vector=[0,0,0],
+            initial_step_size=10,
+            heating_bounds=heating_bnd,
+            heating_power=Power
+        )
+        heated_final_meshes = sim_handler.get_unity_result()
+        heating_temperature_result = sim_handler.get_temperature_result()
+
+
+        # Save vtk of mesh and temperature
+        vertices = np.asarray(new_mesh.obj.points)
+        indices = new_mesh.obj.cells[0].data  # Shape is (19390, 3)
+        padding = np.full((indices.shape[0], 1), 3)
+        pv_faces = np.hstack((padding, indices)).ravel()
+        mesh = pv.PolyData(vertices, pv_faces)
+        mesh.point_data["Temperature"] = np.asarray(heated_final_meshes["Temperatures"]) - 293-20
+        mesh.save(str(temperature_field_path / f"sim{timestep:04d}_heated_mesh_result.vtp"))
 
     new_mesh = sim_handler.execute_simulation_adaptive_step(
         force=d, translation_vector=t, quaternion=r

@@ -441,7 +441,7 @@ class SimulationHandler:
         max_step_size: float = 15.1
         growth_factor: float = 1.5
         shrink_factor: float = 0.5
-        timeout: int = 30
+        timeout: int = 30  # TODO: Revert back from debug to default of 30
 
         if initial_step_size:
             step_size = min(initial_step_size, max_step_size, duration)

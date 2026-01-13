@@ -53,10 +53,17 @@ class ThermalMechanical(Problem):
         self.lmbda = self.E * self.nu / ((1 + self.nu) * (1 - 2 * self.nu))
         self.kappa = self.alpha_expansion * (2 * self.mu + 3 * self.lmbda)
 
+        # cjw
+        self.alpha_expansion *= 2
+
 
         ### Hu: Reference -- https://asm.matweb.com/search/SpecificMaterial.asp?bassnum=MQM15AF
         self.C = 420.e-6 * rho  # specific heat per unit volume at constant strain, MJ/kg-K
         self.k = 17.8e-6 / self.S # thermal conductivity, MW/m-K
+
+        # cjw
+        self.C *= 2
+        self.k *= 9000
 
         self.dt = 0.1
 

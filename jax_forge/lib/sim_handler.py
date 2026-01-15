@@ -289,6 +289,28 @@ class SimulationHandler:
                 simulation.presses[0].update_displacement_magnitude(step_size)
                 simulation.presses[1].update_displacement_magnitude(step_size)
 
+
+            if "Von Mises" in self.mesh.vtk.cell_data:
+                print("Del old von Mises stress...")
+                del self.mesh.vtk.cell_data["Von Mises"]
+            print("Computing von Mises stress...")
+            int_vars_stress = self.problem.internal_vars
+            sol = simulation.sol_list
+            sigma = self.problem.compute_stress(sol[0], int_vars_stress)
+            sigmas_corr = sigma.mean(axis=1)
+            ## Hu: (num_cells, 3, 3)
+            von_mises = self.problem.compute_von_mises(sigmas_corr)
+            target_len = len(von_mises)
+            cell_data_list = []
+            for cell_block in self.mesh.vtk.cells:
+                if len(cell_block.data) == target_len:
+                    cell_data_list.append(onp.asarray(von_mises))
+                else:
+                    cell_data_list.append(onp.zeros(len(cell_block.data)))
+            self.mesh.vtk.cell_data["Von Mises"] = cell_data_list
+            print("Von Mises stress computed.")
+
+
             # update mesh
             self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]
             self.mesh.get_surface()

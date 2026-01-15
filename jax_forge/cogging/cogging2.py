@@ -7,7 +7,7 @@ Requires ForgeData repository to be installed in your python environment
 from datetime import datetime
 import json
 import os
-
+import time
 # os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
 from pathlib import Path
@@ -40,7 +40,7 @@ stock_mesh_path = assets_dir / "0104-00_jaxforge_stock.obj"
 json_mesh_path = stock_mesh_path.with_suffix(".json")
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 data_path = project_root / "data" / "cogging2"
-h5_path = data_path / "0106_dogbone0.h5"
+h5_path = data_path / "0106_1130Dogbone.h5"
 results_path = project_root / "results" / "cogging2" / timestamp
 pv_path = results_path / "pyvista"
 debug_raytrace_path = pv_path / "debug" / "raytrace"
@@ -297,25 +297,36 @@ for i in range(0, len(ds)):
     print(f"ForgeSample action: {forge_sample.a}")
     print(f"jax-forge action: {d}, {t}, {r}")
 
+    start_time = time.time()
     new_mesh = sim_handler.execute_simulation_adaptive_step(
         force=d, translation_vector=t, quaternion=r
     )
+    end_time = time.time()
+    duration = end_time - start_time
+    print(f"Adaptive Step Execution Time: {duration:.4f} seconds")
+
     final_meshes = sim_handler.get_unity_result()
+
 
     # TODO: For long action sequences we will need to add remeshing occasionally here.
 
     # Save mesh block
     try:
         meshio.write(str(results_mesh_path_obj / f"sim{timestep:04d}.obj"), new_mesh.obj)
-        meshio.write(str(results_mesh_path_vtk  / f"sim{timestep:04d}.vtk"), new_mesh.vtk)
+        meshio.write(str(results_mesh_path_vtk  / f"sim{timestep:04d}.vtu"), new_mesh.vtk)
     except Exception as e:
         print(f"Failed to save meshes at step {timestep}: {e}")
 
     # Screenshot block
     try:
         pv_mesh = pv.wrap(new_mesh.vtk)
+        # surface_mesh = pv_mesh.extract_surface()
+        # surface_mesh = surface_mesh.cell_data_to_point_data()
         plotter = pv.Plotter(off_screen=True)
-        plotter.add_mesh(pv_mesh)
+        plotter.add_mesh(pv_mesh,
+                         smooth_shading=True,
+                         lighting=True,
+                         scalars="Von Mises",)
         filename = pv_path / f"sim{timestep:04d}.png"
         plotter.screenshot(str(filename))
         plotter.close()

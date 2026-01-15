@@ -142,10 +142,10 @@ class Plasticity_constitutive(Problem):
             """
             
             # Material parameters at 900K
-            E = 196.e3   # Young's modulus
-            sig0 = 300.0 # Initial yield stress
-            Q = 200.     # Hardening saturation
-            b = 4.5      # Hardening rate
+            E = 80.e3   # Young's modulus
+            sig0 = 240.0 # Initial yield stress
+            Q = 300.     # Hardening saturation
+            b = 4.7      # Hardening rate
             
             nu = 0.272
             K = E / (3. * (1. - 2. * nu))  # Bulk modulus

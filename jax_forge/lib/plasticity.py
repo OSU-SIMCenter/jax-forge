@@ -1,5 +1,6 @@
 import jax
 import jax.numpy as np
+from jax_forge.jax_fem.experimental.safe_grad import safe_sqrt
 from jax_forge.jax_fem.problem import Problem
 
 
@@ -13,9 +14,12 @@ class Plasticity(Problem):
         # Override base class method.
         # Initializing total strain and stress.
         self.fe = self.fes[0]
-        self.epsilons_old = np.zeros((len(self.fe.cells), self.fe.num_quads, self.fe.vec, self.dim))
-        self.sigmas_old = np.zeros(self.epsilons_old.shape)
-        self.internal_vars = [self.sigmas_old, self.epsilons_old]
+    self.F_old = np.repeat(
+        np.repeat(np.eye(self.dim)[None, None, :, :], len(self.fe.cells), axis=0),
+        self.fe.num_quads, axis=1)
+    self.Be_old = np.array(self.F_old)
+    self.alpha_old = np.zeros((len(self.fe.cells), self.fe.num_quads))
+    self.internal_vars = [self.F_old, self.Be_old, self.alpha_old]
 
     def get_tensor_map(self):
         # Override base class method.
@@ -43,17 +47,24 @@ class Plasticity(Problem):
             sigma = lmbda * np.trace(epsilon) * np.eye(self.dim) + 2 * mu * epsilon
             return sigma
 
-        def stress_return_map(u_grad, sigma_old, epsilon_old):
-            sig0 = 250.0
-            epsilon_crt = strain(u_grad)
-            epsilon_inc = epsilon_crt - epsilon_old
-            sigma_trial = stress(epsilon_inc) + sigma_old
-            s_dev = sigma_trial - 1.0 / self.dim * np.trace(sigma_trial) * np.eye(self.dim)
-            s_norm = safe_sqrt(3.0 / 2.0 * np.sum(s_dev * s_dev))
-            f_yield = s_norm - sig0
-            f_yield_plus = np.where(f_yield > 0.0, f_yield, 0.0)
-            sigma = sigma_trial - safe_divide(f_yield_plus * s_dev, s_norm)
-            return sigma
+    def stress_return_map(u_grad, F_old, Be_old, alpha_old):
+        sig0 = 250.0
+        F = np.eye(self.dim) + u_grad
+        F_old_inv = np.linalg.inv(F_old)
+        f = F @ F_old_inv
+        Be_trial = f @ Be_old @ f.T
+        J = np.linalg.det(F)
+        Be_dev = J**(-2.0/3.0) * Be_trial
+        s_trial = mu * (Be_dev - 1.0/self.dim * np.trace(Be_dev) * np.eye(self.dim))
+        s_norm = safe_sqrt(3.0/2.0 * np.sum(s_trial * s_trial))
+        f_yield = s_norm - sig0
+        f_yield_plus = np.where(f_yield > 0.0, f_yield, 0.0)
+        delta_gamma = safe_divide(f_yield_plus, 2.0*mu + 2.0/3.0)
+        n = safe_divide(s_trial, s_norm)
+        s = s_trial - 2.0*mu*delta_gamma*n
+        p = lmbda * np.log(J) / J
+        sigma = s/J + p*np.eye(self.dim)
+        return sigma
 
         return strain, stress_return_map
 
@@ -66,9 +77,9 @@ class Plasticity(Problem):
     def update_stress_strain(self, sol):
         u_grads = self.fe.sol_to_grad(sol)
         vmap_strain, vmap_stress_rm = self.stress_strain_fns()
-        self.sigmas_old = vmap_stress_rm(u_grads, self.sigmas_old, self.epsilons_old)
-        self.epsilons_old = vmap_strain(u_grads)
-        self.internal_vars = [self.sigmas_old, self.epsilons_old]
+        self.sigmas_old = vmap_stress_rm(u_grads, self.F_old, self.Be_old, self.alpha_old)
+        self.F_old = jax.vmap(jax.vmap(lambda u_grad: np.eye(self.dim) + u_grad))(u_grads)
+        self.internal_vars = [self.F_old, self.Be_old, self.alpha_old]
 
     def compute_avg_stress(self):
         # For post-processing only: Compute volume averaged stress.

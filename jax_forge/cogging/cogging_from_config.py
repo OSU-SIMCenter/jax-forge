@@ -147,7 +147,7 @@ def execute_runs(db, configs, sequence_name=None, goal_mesh=None, plotting=False
             x_max = np.round(np.max(mesh_points[:, 0], axis=-1), 1)
 
             # add another hit if 50% of the press would remain on the part
-            if len(translations_queue) == 0 and (x_max + strike_pos) >= press_w * 0.90:  
+            if len(translations_queue) == 0 and (x_max + strike_pos) >= press_w * 0.10:  
                 new_strike_pos = strike_pos + step_size
                 translations_queue.append(new_strike_pos)
                 print(f"Adding strike at x = {new_strike_pos}")
@@ -169,9 +169,9 @@ if __name__ == "__main__":
     goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
     goal_mesh = pv.read_meshio(goal_mesh_path,file_format='obj')
     # pv.start_xvfb()
-    for i in range(100):
-        execute_runs(db,configs,sequence_name=None,
-                    goal_mesh=goal_mesh,plotting=True, add_noise=True)
+    for i in range(2):
+        execute_runs(db,configs,sequence_name='cyl_to_rect',
+                    goal_mesh=goal_mesh,plotting=True, add_noise=False)
     
     # series_id = "5f662c69-e86a-445e-b619-4cc89b5a55c0"
     # visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/gifs")

@@ -1,6 +1,7 @@
 from jax_forge.jax_fem.generate_mesh import box_mesh_gmsh, get_meshio_cell_type, Mesh
 from scipy.spatial.transform import Rotation
 import pyvista as pv
+import trimesh as tm
 import jax.numpy as np
 import numpy as onp
 import math
@@ -110,7 +111,7 @@ def check_inside_box(points, box_center, box_size):
         ]
     ).all(axis=0)
 
-def get_tool_mesh(mesh, translation, rotation, press_info, num_presses):
+def get_tool_mesh(mesh, translation, rotation, press_info, num_presses, ref='tool'):
     planes = []
     directions = np.array([0, 1, 2])
     press_dir = np.array(press_info.direction)
@@ -148,9 +149,12 @@ def get_tool_mesh(mesh, translation, rotation, press_info, num_presses):
                 j_size=press_info.width,
             )
         )
-    # rotate plane
-    for plane in planes:
-        plane.points = untransform_points(plane.points, rotation, translation)
+
+    if ref == 'tool': # rotate the tools
+        for plane in planes:
+            plane.points = untransform_points(plane.points, rotation, translation)
+    
+
     return planes
 
 def extract_meshes( 
@@ -159,10 +163,11 @@ def extract_meshes(
     translation=[0, 0, 0], 
     rotation=[0, 0, 0, 1], 
     num_presses=1,
-    to_pyvista = False
+    to_pyvista = False,
+    ref='tool'
 ) -> Tuple[List["MeshContainer"], List["MeshContainer"]]:
+    from jax_forge.lib.mesh_container import MeshContainer # avoids a circular import if this is in the header of the file
     
-    from jax_forge.lib.mesh_container import MeshContainer
     part_meshes = []
     tool_meshes = []
     steps = len(combined_meshes["Steps"])
@@ -172,8 +177,11 @@ def extract_meshes(
         mesh = MeshContainer.from_db(vertices=points_arr, 
                                      triangles=combined_meshes["Triangles"],
                                      tmp_filepath = get_jaxforge_root() / "jax_forge" / "tmpviz")
-        planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses)
-        
+        planes = get_tool_mesh(mesh, translation, rotation, press_info, num_presses, ref=ref)
+
+        if ref=='workpiece': #rotate the mesh - otherwise we "unrotate" the presses in "get_tool_mesh" fn
+            mesh.obj.points = transform_points(mesh.obj.points, rotation, translation)
+
         if to_pyvista:
             part_meshes.append(pv.from_meshio(mesh.obj).extract_surface())
         else:
@@ -248,8 +256,9 @@ def barycentric_sampling(mesh: pv.PolyData, num_points: int, tri_mask: onp.array
     
     return onp.array(sampled_points), onp.array(global_triangle_ids), onp.array(barycentric_coords)
 
-
-def update_barycentric_points(deformed_mesh: pv.PolyData, triangle_ids: onp.array, barycentric_coords: onp.array) -> onp.array:
+def update_barycentric_points(deformed_mesh: pv.PolyData, 
+                              triangle_ids: onp.array, 
+                              barycentric_coords: onp.array) -> onp.array:
     '''
     Updates point positions based on deformed mesh using stored barycentric coordinates.
     
@@ -276,6 +285,57 @@ def update_barycentric_points(deformed_mesh: pv.PolyData, triangle_ids: onp.arra
         b0, b1, b2 = barycentric_coords[i]
         point = b0 * v0 + b1 * v1 + b2 * v2
         updated_points.append(point)
+    
+    return onp.array(updated_points)
+
+def weighted_update_barycentric_points(deformed_mesh: pv.PolyData, 
+                              original_mesh: pv.PolyData, 
+                               triangle_ids: np.array, 
+                               barycentric_coords: np.array) -> np.array:
+    '''
+    Updates point positions based on weighted vertex displacements.
+    Args:
+        deformed_mesh: Deformed mesh (t+1)
+        original_mesh: Original mesh (t) - ADDED
+        triangle_ids: (N,) triangle indices for each point
+        barycentric_coords: (N, 3) barycentric coordinates
+    Returns:
+        (N, 3) updated point positions
+    '''
+    triangles = original_mesh.regular_faces
+    vertices_t = original_mesh.points
+    vertices_tp1 = deformed_mesh.points
+    
+    updated_points = []
+    for i in range(len(triangle_ids)):
+        tri_id = triangle_ids[i]
+        idx0, idx1, idx2 = triangles[tri_id]
+        
+        # Original positions
+        v0_t = vertices_t[idx0]
+        v1_t = vertices_t[idx1]
+        v2_t = vertices_t[idx2]
+        
+        # Deformed positions
+        v0_tp1 = vertices_tp1[idx0]
+        v1_tp1 = vertices_tp1[idx1]
+        v2_tp1 = vertices_tp1[idx2]
+        
+        # Vertex displacements
+        d0 = v0_tp1 - v0_t
+        d1 = v1_tp1 - v1_t
+        d2 = v2_tp1 - v2_t
+        
+        # Original sampled point position
+        b0, b1, b2 = barycentric_coords[i]
+        point_t = b0 * v0_t + b1 * v1_t + b2 * v2_t
+        
+        # Weighted displacement
+        point_displacement = b0 * d0 + b1 * d1 + b2 * d2
+        
+        # New position
+        point_tp1 = point_t + point_displacement
+        updated_points.append(point_tp1)
     
     return onp.array(updated_points)
 
@@ -307,9 +367,39 @@ def triangle_mask_from_window(mesh: pv.PolyData, center: float, window_length: f
     mask = (triangle_centroids_x >= lower_bound) & (triangle_centroids_x <= upper_bound)
     
     return mask, bounds
+
+def tm_barycentric_sampling(pv_mesh: pv.PolyData, num_points: int, tri_mask: np.array = None) -> tuple[onp.array, onp.array, onp.array]:
+    
+    if tri_mask is not None:
+        faces = pv_mesh.regular_faces[tri_mask]
+        original_tri_indices = np.arange(len(pv_mesh.regular_faces))[tri_mask]
+    else:
+        faces = pv_mesh.regular_faces
+        original_tri_indices = np.arange(len(pv_mesh.regular_faces))
+
+    tm_mesh = tm.Trimesh(vertices=pv_mesh.points, faces=faces)
+    points, tri_ids_local = tm.sample.sample_surface(tm_mesh, count=1000)
+    tri_ids_global = original_tri_indices[tri_ids_local]
+
+    bary_coords = tm.triangles.points_to_barycentric(
+                        triangles=tm_mesh.triangles[tri_ids_local],
+                        points=points)
+
+
+    return(points, tri_ids_global, bary_coords)
+
+def tm_update_barycentric_points(deformed_mesh: pv.PolyData, triangle_ids: np.array, bary_coords: np.array):
+    deformed_tm = tm.Trimesh(
+        vertices=deformed_mesh.points,
+        faces=deformed_mesh.regular_faces
+    )
+
+    updated_points = tm.triangles.barycentric_to_points(
+        triangles=deformed_tm.triangles[triangle_ids],
+        barycentric=bary_coords
+    )
+    return onp.array(updated_points)
 # -----------------Boundary Conditions-----------------#
-
-
 def get_location_function(points, checks):
     points = np.array(points)
     checks = np.array(checks)

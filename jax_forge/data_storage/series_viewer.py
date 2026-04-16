@@ -28,9 +28,9 @@ def process_single_frame(frame_data):
     idx, mesh, goal_mesh, planes, global_center, camera_distance, total_frames = frame_data
 
     # Create a new plotter for each frame (important for thread safety)
-    frame_plotter = pv.Plotter(shape=(2, 2), row_weights=[1.5, 1], col_weights=[1.5, 1], 
+    frame_plotter = pv.Plotter(shape=(2, 2), row_weights=[1.2, 1], col_weights=[1.2, 1], 
                        groups=[(0, 0), (0, 1), (1, 0), (1, 1)], 
-                       window_size=(1200, 1000), off_screen=True, border=True)
+                       window_size=(1600, 1000), off_screen=True, border=False)
     
     # Isometric view
     frame_plotter.subplot(0,0)
@@ -79,12 +79,12 @@ def process_single_frame(frame_data):
                 
                 if planes is not None:
                     frame_plotter.subplot(i, j)
-                    frame_plotter.add_mesh(planes[0], color='green', opacity=0.7, point_size=10)
-                    frame_plotter.add_mesh(planes[1], color='green', opacity=0.7, point_size=10)
-    
+                    frame_plotter.add_mesh(planes[0], color='blue', opacity=0.3, point_size=10)
+                    frame_plotter.add_mesh(planes[1], color='blue', opacity=0.3, point_size=10)
+                
                 if goal_mesh is not None:
                     frame_plotter.subplot(i,j)
-                    frame_plotter.add_mesh(goal_mesh, color ='green', show_edges=True, show_scalar_bar=False,opacity=0.25,style="wireframe")
+                    frame_plotter.add_mesh(goal_mesh, color ='green', show_edges=True, show_scalar_bar=False,opacity=0.35,style="wireframe")
 
     
     # Render and return image
@@ -112,7 +112,7 @@ def create_combined_parallel(meshes: List["MeshContainer"],
     :param meshes: list of part meshes as MeshContainer objects #TODO - do everything as pv.PolyData (breaks something - can't remember what D: )
     :param planes: list of plane meshes as pv.PolyData
     :param goal_mesh: mesh as a pv.PolyData
-    :param last_frame_goal: If True - uses the last frame of the series as a dummy goal - overwritten if a goal_mesh is provided
+    :param last_frame_goal: If True - uses the last frame of the series as a dummy goal - overwrites any explicitly passed goal mesh
     :param name: name of gif to be created
     :param plot_presses: Plots press mesh if true
     :param out_path: path to save gift
@@ -138,6 +138,10 @@ def create_combined_parallel(meshes: List["MeshContainer"],
         os.remove(fname)  
         part_meshes.append(mesh)
         all_bounds.append(mesh.bounds)
+    
+    if last_frame_goal:
+        goal_mesh = part_meshes[-1]
+    
     if goal_mesh: all_bounds.append(goal_mesh.bounds)
     # Get the min/max bounds across all frames
     global_bounds = np.array(all_bounds)
@@ -154,7 +158,7 @@ def create_combined_parallel(meshes: List["MeshContainer"],
     # Prepare arguments for parallel processing
     frame_data = []
     for idx, mesh in enumerate(part_meshes):
-        frame_data.append((idx, mesh, goal_mesh if goal_mesh else part_meshes[-1] if last_frame_goal else None, 
+        frame_data.append((idx, mesh, goal_mesh, 
                             planes[idx] if plot_presses else None, 
                             global_center, camera_distance, total_frames))
     
@@ -222,8 +226,10 @@ def visualize_series_parallel(series_id, db, ref='tool', goal_mesh=None, last_fr
 
 
     print("creating gif")
-    create_combined_parallel(part_meshes, tool_meshes, goal_mesh=goal_mesh, name=series_id + ref +'.gif',
-                              max_workers=max_workers,out_path=out_path)
+    create_combined_parallel(part_meshes, tool_meshes, 
+                                goal_mesh=goal_mesh, last_frame_goal=last_frame_goal,
+                                name=series_id + ref +'.gif',
+                                max_workers=max_workers,out_path=out_path)
     print("--------------------------------")
 
 
@@ -233,27 +239,29 @@ if __name__ == "__main__":
     
     root = get_jaxforge_root().parent
     # db_path = root / "logs" / "crossq_05-23-2025" / "crossq_05-23-2025-database.db"
-    # db_path = '/local/scratch/groves/jax-forgeRL/jax-forge/data/tianhong_data/noisy_cogging.db'
-    db_path = "/local/scratch/groves/jax-forgeRL/jax-forge/data/clean_database_test.db"
+    # db_path = '/local/scratch/groves/jax-forgeRL/models/forge-net/forge_net/data/databases/noisy_cogging.db'
+    # db_path = "/local/scratch/groves/jax-forgeRL/jax-forge/data/clean_database_test.db"
+    db_path = "/local/scratch/groves/jax-forgeRL/data/hi-fi-cogging.db"
     db = DBMS(db_path=db_path)
     # db.remove_empty_series() # clean up the database - this deletes empty entries
     # db.remove_empty_strikes()
-    # series_ids = db.get_series_ids()
+    series_ids = db.get_series_ids()
     #series_ids = db.get_lastn_series(n=100, min_strikes=20) # e.g get the last n series 
     # print(f"Found qualifying series_ids {series_ids}")
     pv.start_xvfb() # This is for running the series_viewer headless e.g over SSH
-    out_path = root / "logs" / "crossq_05-23-2025" / "gifs" / "frame_ref"
+    out_path = "/local/scratch/groves/jax-forgeRL/data/rand_cogging/data/rand_cogging/"
     goal_mesh_path = get_project_mesh_dict()["target_rect"].get('obj_path')
     goal_mesh = pv.read_meshio(filename=goal_mesh_path,file_format='obj')
     # series_ids = series_ids[-15:] # OR get a specific series
     # series_ids = ["72f102a6-9d91-490e-8a81-0c64ef0b9945"]
-    series_ids = ["032abac8-1ec5-4668-bf6c-6c85f041da81"]
+    # series_ids = ["032abac8-1ec5-4668-bf6c-6c85f041da81"]
+    # series_ids = ["ad756cb5-d4df-4fa3-abfe-c562d813858e"]
     # series_ids = ["3abff69b-8adf-4ce8-8492-b07325c47861"]
     visualize_series_parallel(db=db, 
-                            series_id=series_ids[0], 
+                            series_id=series_ids[4], 
                             max_workers=36,
                             ref='tool',
-                            last_frame_goal=False,
+                            last_frame_goal=True,
                             goal_mesh=None,
                             out_path=out_path) 
 

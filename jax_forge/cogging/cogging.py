@@ -4,8 +4,6 @@ from jax_forge.data_storage.database_handler import DBMS
 from jax_forge.utils.utils import get_jaxforge_root,get_project_mesh_dict
 from jax_forge.data_storage.series_viewer import visualize_series_parallel
 
-
-
 from scipy.spatial.transform import Rotation
 import pyvista as pv
 import numpy as np
@@ -15,13 +13,10 @@ import uuid
 import glob
 import yaml
 
-
-
 yaml_path = get_jaxforge_root() / "configs/cogging.yml"
 
 with open(yaml_path, "r") as f:
     configs = yaml.safe_load(f)
-
 
 db = DBMS(db_path=get_jaxforge_root() / "data" / "heated_cogging.db", new=False)
 series_id = str(uuid.uuid4())

@@ -3,8 +3,6 @@ import numpy as np
 
 #---------------POINT BASED REWARDS ------------------------
 
-
-
 def chamfer_reward(curr_array, goal_array):
     return(-chamfer_distance(curr_array, goal_array))
 

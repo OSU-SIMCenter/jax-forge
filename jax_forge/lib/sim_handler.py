@@ -1,21 +1,20 @@
-import jax_forge.utils.utils as ju
-import logging
-import warnings
-import time
-import threading
-import atexit
+import jax_forge.utils.utils as ju #import utility functions for finding files and project data, such as the root directory of the project and a dictionary of mesh information. This helps us keep our code organized and allows us to easily access important data without hardcoding file paths or other details directly into the code.
+import logging #for logging information during the simulation, which can be useful for debugging and analyzing results. By setting up logging, we can control the level of detail that is output during the simulation and keep track of important events or issues that may arise.
+import warnings #for handling warnings that may occur during the simulation, such as issues with convergence or other numerical problems. By filtering or ignoring certain warnings, we can focus on the most relevant information and avoid being overwhelmed by less important messages that may not require immediate attention.
+import time #for tracking the time taken for different parts of the simulation, which can help us optimize our code and understand where bottlenecks may be occurring. By measuring the time taken for each step of the simulation, we can identify areas that may need improvement and make informed decisions about how to optimize our code for better performance.
+import threading #for running certain parts of the code in parallel, such as setting up the next simulation while the current one is still running. This can help improve the overall efficiency of our code and allow us to make better use of available resources by performing multiple tasks simultaneously.
+import atexit #for registering functions to be called when the program exits, which can be useful for cleaning up resources or performing other necessary tasks before the program terminates. By using atexit, we can ensure that important cleanup actions are taken care of even if the program is interrupted or encounters an error, helping to prevent resource leaks and maintain the integrity of our data.
 
-from jax_forge.lib.press import Press
-from jax_forge.lib.plasticity_sim import PlasticitySim
-from jax_forge.lib.plasticity import Plasticity
-from jax_forge.lib.thermal_mechanical import ThermalMechanical
-from jax_forge.lib.thermal_mechanical_sim import ThermalMechanicalSim
+from jax_forge.lib.press import Press #import the Press class, which represents the forging press used in the simulation. This class likely contains information about the dimensions, force capabilities, and other relevant parameters of the press, as well as methods for applying forces and updating the state of the press during the simulation.
+from jax_forge.lib.plasticity_sim import PlasticitySim #import the PlasticitySim class, which is responsible for running the plasticity simulation based on the problem defined in the SimulationHandler. This class likely contains methods for updating the simulation state, applying boundary conditions, and calculating the results of each simulation step.
+from jax_forge.lib.plasticity import Plasticity #import the Plasticity class, which defines the plasticity problem that we are solving in the simulation. This class likely contains information about the material properties, constitutive models, and other relevant parameters that govern how the material behaves under deformation during the forging process.
+from jax_forge.lib.thermal_mechanical import ThermalMechanical #import the ThermalMechanical class, which defines the thermal-mechanical coupling problem that we may be solving in the simulation. This class likely contains information about both the mechanical behavior of the material and its thermal properties, allowing us to simulate how temperature changes affect the deformation of the material during the forging process.
+from jax_forge.lib.thermal_mechanical_sim import ThermalMechanicalSim #import the ThermalMechanicalSim class, which is responsible for running the thermal-mechanical simulation based on the problem defined in the SimulationHandler. This class likely contains methods for updating the simulation state, applying boundary conditions, and calculating the results of each simulation step while accounting for both mechanical deformation and thermal effects.
+from jax_forge.lib.mesh_container import MeshContainer #import the MeshContainer class, which is used to represent and manipulate the 3D mesh of the metal billet in our simulation. This class likely contains methods for loading meshes from files, extracting surface information, and serializing the mesh data for use in the simulation and for visualization purposes.
+from jax_forge.lib.press_info import PressInfo #import the PressInfo class, which is used to store and manage information about the forging press, such as its dimensions, force capabilities, and other relevant parameters. This class likely provides a structured way to access and update press information throughout the simulation, allowing us to easily manage different press configurations and their effects on the forging process.
 
-from jax_forge.lib.mesh_container import MeshContainer
-from jax_forge.lib.press_info import PressInfo
 
-
-import numpy as onp
+import numpy as onp #import numpy as onp, which is the standard alias for the NumPy library. This library is essential for handling arrays, matrices, and mathematical operations efficiently in Python, and is widely used in scientific computing and simulations. By importing it as "onp", we can distinguish it from any other libraries that may also use the "np" alias, such as JAX's NumPy implementation (jax.numpy), which we may be using for our simulation calculations.
 
 
 class SimulationHandler:

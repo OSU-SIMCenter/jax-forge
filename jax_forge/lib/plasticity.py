@@ -14,12 +14,11 @@ class Plasticity(Problem):
         # Override base class method.
         # Initializing total strain and stress.
         self.fe = self.fes[0]
-    self.F_old = np.repeat(
-        np.repeat(np.eye(self.dim)[None, None, :, :], len(self.fe.cells), axis=0),
+        self.F_old = np.repeat(np.repeat(np.eye(self.dim)[None, None, :, :], len(self.fe.cells), axis=0),
         self.fe.num_quads, axis=1)
-    self.Be_old = np.array(self.F_old)
-    self.alpha_old = np.zeros((len(self.fe.cells), self.fe.num_quads))
-    self.internal_vars = [self.F_old, self.Be_old, self.alpha_old]
+        self.Be_old = np.array(self.F_old)
+        self.alpha_old = np.zeros((len(self.fe.cells), self.fe.num_quads))
+        self.internal_vars = [self.F_old, self.Be_old, self.alpha_old]
 
     def get_tensor_map(self):
         # Override base class method.

@@ -7,7 +7,7 @@ import functools
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, List, Union
 from jax_forge.jax_fem.generate_mesh import Mesh
-from jax_forge.jax_fem.basis import get_face_shape_vals_and_grads, get_shape_vals_and_grads
+from jax_forge.jax_fem.basis_new import get_face_shape_vals_and_grads, get_shape_vals_and_grads, get_shape_vals_and_grads_center
 from jax_forge.jax_fem import logger
 
 

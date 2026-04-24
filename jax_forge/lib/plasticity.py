@@ -14,8 +14,9 @@ class Plasticity(Problem):
         # Override base class method.
         # Initializing total strain and stress.
         self.fe = self.fes[0]
-        self.F_old = np.repeat(np.repeat(np.eye(self.dim)[None, None, :, :], len(self.fe.cells), axis=0),
-        self.fe.num_quads, axis=1)
+        self.F_old = np.repeat(
+            np.repeat(np.eye(self.dim)[None, None, :, :], len(self.fe.cells), axis=0),
+            self.fe.num_quads, axis=1)
         self.Be_old = np.array(self.F_old)
         self.alpha_old = np.zeros((len(self.fe.cells), self.fe.num_quads))
         self.internal_vars = [self.F_old, self.Be_old, self.alpha_old]
@@ -23,6 +24,7 @@ class Plasticity(Problem):
     def get_tensor_map(self):
         # Override base class method.
         _, stress_return_map = self.get_maps()
+        print(self.get_maps())
         return stress_return_map
 
     def get_maps(self):
@@ -46,24 +48,24 @@ class Plasticity(Problem):
             sigma = lmbda * np.trace(epsilon) * np.eye(self.dim) + 2 * mu * epsilon
             return sigma
 
-    def stress_return_map(u_grad, F_old, Be_old, alpha_old):
-        sig0 = 250.0
-        F = np.eye(self.dim) + u_grad
-        F_old_inv = np.linalg.inv(F_old)
-        f = F @ F_old_inv
-        Be_trial = f @ Be_old @ f.T
-        J = np.linalg.det(F)
-        Be_dev = J**(-2.0/3.0) * Be_trial
-        s_trial = mu * (Be_dev - 1.0/self.dim * np.trace(Be_dev) * np.eye(self.dim))
-        s_norm = safe_sqrt(3.0/2.0 * np.sum(s_trial * s_trial))
-        f_yield = s_norm - sig0
-        f_yield_plus = np.where(f_yield > 0.0, f_yield, 0.0)
-        delta_gamma = safe_divide(f_yield_plus, 2.0*mu + 2.0/3.0)
-        n = safe_divide(s_trial, s_norm)
-        s = s_trial - 2.0*mu*delta_gamma*n
-        p = lmbda * np.log(J) / J
-        sigma = s/J + p*np.eye(self.dim)
-        return sigma
+        def stress_return_map(u_grad, F_old, Be_old, alpha_old):
+            sig0 = 250.0
+            F = np.eye(self.dim) + u_grad
+            F_old_inv = np.linalg.inv(F_old)
+            f = F @ F_old_inv
+            Be_trial = f @ Be_old @ f.T
+            J = np.linalg.det(F)
+            Be_dev = J**(-2.0/3.0) * Be_trial
+            s_trial = mu * (Be_dev - 1.0/self.dim * np.trace(Be_dev) * np.eye(self.dim))
+            s_norm = safe_sqrt(3.0/2.0 * np.sum(s_trial * s_trial))
+            f_yield = s_norm - sig0
+            f_yield_plus = np.where(f_yield > 0.0, f_yield, 0.0)
+            delta_gamma = safe_divide(f_yield_plus, 2.0*mu + 2.0/3.0)
+            n = safe_divide(s_trial, s_norm)
+            s = s_trial - 2.0*mu*delta_gamma*n
+            p = lmbda * np.log(J) / J
+            sigma = s/J + p*np.eye(self.dim)
+            return sigma
 
         return strain, stress_return_map
 

@@ -165,7 +165,7 @@ if __name__ == "__main__":
     with open(config_cog_path, "r") as f:
         configs = yaml.safe_load(f)
     db_path = get_jaxforge_root() / "data" / "database.db"
-    db = DBMS(db_path=db_path,new=True)
+    db = DBMS(db_path=db_path,new=False)
     goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
     goal_mesh = pv.read_meshio(goal_mesh_path,file_format='obj')
     # pv.start_xvfb()

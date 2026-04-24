@@ -70,7 +70,7 @@ class SimulationHandler:
         self.__setup_jax()
 
     def get_unity_result(self) -> dict:
-        if self.unity_result is None:
+        if not hasattr(self, 'unity_result') or self.unity_result is None:
             json = self.mesh.serialize_obj()
             return {
                 "Vertices": json["Vertices"],
@@ -188,7 +188,7 @@ class SimulationHandler:
         self.__wait_for_setup()
 
 
-        min_step_size: float = 1e-2
+        min_step_size: float = 1e-4
         max_step_size: float = 0.1
         growth_factor: float = 1.5
 
@@ -240,6 +240,7 @@ class SimulationHandler:
             if covered_displacement >= (force - 0.00001):
                 break
             # simulation step
+            simulation.update()
             try:
                 simulation.update()
             except Exception as e:

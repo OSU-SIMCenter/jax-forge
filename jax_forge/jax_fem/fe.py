@@ -69,13 +69,15 @@ class FiniteElement:
         start = time.time()
         logger.debug(f"Computing shape function values, gradients, etc.")
 
-        self.shape_vals, self.shape_grads_ref, self.quad_weights = get_shape_vals_and_grads(self.ele_type, self.gauss_order)
+        self.shape_vals, self.shape_grads_ref, self.quad_weights, self.quad_points_ref=get_shape_vals_and_grads(self.ele_type, self.gauss_order)
         self.face_shape_vals, self.face_shape_grads_ref, self.face_quad_weights, self.face_normals, self.face_inds \
         = get_face_shape_vals_and_grads(self.ele_type, self.gauss_order)
         self.num_quads = self.shape_vals.shape[0]
         self.num_nodes = self.shape_vals.shape[1]
         self.num_faces = self.face_shape_vals.shape[0]
         self.shape_grads, self.JxW = self.get_shape_grads()
+        self.shape_values_c, self.shape_grads_ref_c= get_shape_vals_and_grads_center(self.ele_type, self.gauss_order)
+        self.shape_grads_center, self.physical_center=self.get_shape_grads_center()
         self.node_inds_list, self.vec_inds_list, self.vals_list = self.Dirichlet_boundary_conditions(self.dirichlet_bc_info)
         
         # self.p_node_inds_list_A, self.p_node_inds_list_B, self.p_vec_inds_list = self.periodic_boundary_conditions()
@@ -116,6 +118,25 @@ class FiniteElement:
                                 @ jacobian_deta_dx)[:, :, :, 0, :]
         JxW = jacobian_det * self.quad_weights[None, :]
         return shape_grads_physical, JxW
+    
+    def get_shape_grads_center(self):
+        """Compute shape function gradients at element centers for F-bar methods 
+        Returns
+        -------
+        shape_grade_physical: onp.ndarray
+            (num_cells, 1, num_nodes,dim)
+        physical center_points : onp.ndaray
+            (num_cells, 1, dim)
+            """
+        physical_coos= onp.take(self.points, self.cells, axis=0)
+        physical_center_points= onp.sum(
+            self.shape_values_c[None,:,:,None] * physical_coos[:,None,:,:],axis=2)
+        jacobian_dx_deta= onp.sum(
+            physical_coos[:,None,:,:,None]*
+            self.shape_grads_ref_c[None,:,:,None,:], axis=2, keepdims=True)
+        jacobian_deta_dx= onp.linalg.inv(jacobian_dx_deta)
+        shape_grads_physical= (self.shape_grads_ref_c[None,:,:,None,:] @ jacobian_deta_dx)[:,:,:,0,:]
+        return shape_grads_physical, physical_center_points
 
     def get_face_shape_grads(self, boundary_inds):
         """Face shape function gradients and JxW (for surface integral)

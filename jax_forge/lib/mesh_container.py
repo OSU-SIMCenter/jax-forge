@@ -6,7 +6,10 @@ import numpy as np
 from collections import Counter
 from scipy.spatial import cKDTree
 from pathlib import Path
-from jax_forge.utils.utils import get_jaxforge_root
+import os
+crt_file_path = os.path.dirname(__file__)
+data_dir = os.path.join(crt_file_path, "data")
+msh_dir = os.path.join(data_dir, "msh/jax_forge")
 
 
 class MeshContainer:
@@ -35,7 +38,8 @@ class MeshContainer:
     """
 
     def __init__(self, mesh, is_json=True, is_surface=False, standalone=False,tmp_filepath=None):
-        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else get_jaxforge_root() / Path("jax_forge/tmp")
+        self.tmp_filepath = Path(tmp_filepath) if tmp_filepath else Path(msh_dir) / "tmp"
+        os.makedirs(self.tmp_filepath, exist_ok=True)
         self.tmp_obj = self.tmp_filepath / "tmp.obj"
         self.tmp_stl = self.tmp_filepath / "tmp.stl"
         self.tmp_vtk = self.tmp_filepath / "tmp.vtk"
@@ -89,7 +93,7 @@ class MeshContainer:
         """A helper method for converting creating MeshContainers directly from the DB JSON buffer data"""
         # If tmp_filepath is not provided, use a default path
         if tmp_filepath is None:
-            tmp_filepath = get_jaxforge_root() / "jax_forge" / "tmp"  # Default path, can be adjusted
+            tmp_filepath = msh_dir + "/tmp"  # Default path, can be adjusted
         
         mesh = MeshContainer(
             {"Vertices": vertices, "Triangles": triangles},
@@ -99,49 +103,6 @@ class MeshContainer:
         )        
         return mesh
     
-    def __compute_face_normals(self, faces):
-        vertices = self.vtk.points
-        v0 = vertices[faces[:, 0]]
-        v1 = vertices[faces[:, 1]]
-        v2 = vertices[faces[:, 2]]
-        return -np.cross(v1 - v0, v2 - v0)
-
-    def __orient_normals(self, faces, do_not_flip):
-        vertices = self.vtk.points
-        normals = self.__compute_face_normals(faces)
-
-        centroid = np.mean(vertices, axis=0)
-        face_centroids = np.mean(vertices[faces], axis=1)
-
-        centroid_to_face = face_centroids - centroid
-
-        dot_products = np.sum(normals * centroid_to_face, axis=1)
-        faces_to_flip = None
-        if do_not_flip:
-            faces_to_flip = dot_products > 0
-        else:
-            faces_to_flip = dot_products < 0
-
-        faces[faces_to_flip] = faces[faces_to_flip][:, [0, 2, 1]]
-
-        return faces
-
-    def __handle_concave_regions(self, faces):
-        vertices = self.vtk.points
-        normals = self.__compute_face_normals(faces)
-        face_centroids = np.mean(vertices[faces], axis=1)
-
-        tree = cKDTree(face_centroids)
-
-        k = 10
-
-        for i, (face, normal, centroid) in enumerate(zip(faces, normals, face_centroids)):
-            _, indices = tree.query(centroid, k=k)
-            avg_normal = np.mean(normals[indices], axis=0)
-            if np.dot(normal, avg_normal) < 0:
-                faces[i] = face[[0, 2, 1]]
-
-        return faces
 
     def __deserialize_obj(self, json_data):
         with open(self.tmp_obj, "w") as file:
@@ -196,154 +157,135 @@ class MeshContainer:
 
 
 
-    def get_surface(self, do_not_flip=False):
-        """
-        Removes internal points from a volumetric mesh and returns the surface mesh.
-
-        Args:
-            do_not_flip: If True, the normals of the faces will not be flipped.
-            (Important for converting between Left handed and Right handed coordinate systems)
-        """
+    def get_surface(self):
+    
         surface_faces = self.extract_faces()
-        oriented_faces = self.__orient_normals(surface_faces, do_not_flip)
-        final_faces = self.__handle_concave_regions(oriented_faces)
-        pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, final_faces)
+        pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, surface_faces)
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
     # Original defaults:        mesh_density=1.5, refinement_factor=2.0,
-    def get_volumetric(self, mesh_density=2.5, refinement_factor=1.10, force_delaunay=False) -> "dict":
-
-        """
-        Generates a volumetric mesh from the surface mesh.
-
-        Args:
-            mesh_density: The target mesh density
-            refinement_factor: The refinement factor (size of elements)
-            force_delaunay: If True, the Delaunay mesher will be used instead of HXT
-
-        Returns:
-            dict: A dictionary containing mesh quality metrics
-        """
+    def get_volumetric(self, mesh_density=2.5, refinement_factor=1.0, force_delaunay=False) -> "dict":
         stl_path = str(self.tmp_stl)
         vtk_path = str(self.tmp_vtk)
         self.obj.write(stl_path)
         gmsh.open(stl_path)
 
-        # Get model bounds
         bounds = gmsh.model.getBoundingBox(-1, -1)
         model_size = max(bounds[3] - bounds[0], bounds[4] - bounds[1], bounds[5] - bounds[2])
         print(f"Model size: {model_size}")
 
-        # Surface handling
-        angle = 5
-        forceParametrizablePatches = 0
-        includeBoundary = 1
-        curveAngle = 180
+        angle = 40
         gmsh.model.mesh.classifySurfaces(
             angle * math.pi / 180,
-            includeBoundary,
-            forceParametrizablePatches,
-            curveAngle * math.pi / 180,
+            1,  # includeBoundary
+            1,  # forceParametrizablePatches
+            180 * math.pi / 180
         )
         gmsh.model.mesh.createGeometry()
-
-        s = gmsh.model.getEntities(2)
-        gmsh.model.geo.synchronize()
-        surfLoop = gmsh.model.geo.addSurfaceLoop([i[1] for i in s])
-        _ = gmsh.model.geo.addVolume([surfLoop])
+        surfaces = gmsh.model.getEntities(2)
+        surf_loop = gmsh.model.geo.addSurfaceLoop([s[1] for s in surfaces])
+        gmsh.model.geo.addVolume([surf_loop])
         gmsh.model.geo.synchronize()
 
-        # Size field setup
-        base_field = gmsh.model.mesh.field.add("MathEval")
-        base_size = mesh_density * (1 / refinement_factor)
-        gmsh.model.mesh.field.setString(base_field, "F", str(base_size))
-        gmsh.model.mesh.field.setAsBackgroundMesh(base_field)
+        gmsh.model.mesh.field.add("Distance", 1)
+        gmsh.model.mesh.field.setNumbers(1, "FacesList", [s[1] for s in surfaces])
+        gmsh.model.mesh.field.setNumber(1, "Sampling", 100)
 
-        # Common mesh settings
+        gmsh.model.mesh.field.add("Threshold", 2)
+        base_size = mesh_density / refinement_factor
+        gmsh.model.mesh.field.setNumber(2, "InField", 1)
+        gmsh.model.mesh.field.setNumber(2, "SizeMin", base_size / 2)
+        gmsh.model.mesh.field.setNumber(2, "SizeMax", base_size)
+        gmsh.model.mesh.field.setNumber(2, "DistMin", model_size * 0.01)
+        gmsh.model.mesh.field.setNumber(2, "DistMax", model_size * 0.1)
+        gmsh.model.mesh.field.setAsBackgroundMesh(2)
+
         gmsh.option.setNumber("Mesh.CharacteristicLengthFromCurvature", 1)
         gmsh.option.setNumber("Mesh.CharacteristicLengthFromPoints", 1)
-        gmsh.option.setNumber("Mesh.CharacteristicLengthFactor", 1 / refinement_factor)
-        gmsh.option.setNumber("Mesh.ElementOrder", 1)
-        gmsh.option.setNumber("Mesh.Optimize", 1)
-        gmsh.option.setNumber("Mesh.OptimizeNetgen", 1)
+        gmsh.option.setNumber("Mesh.CharacteristicLengthExtendFromBoundary", 0)
+
+        gmsh.option.setNumber("Mesh.OptimizeThreshold", 0.3)
         gmsh.option.setNumber("Mesh.Smoothing", 100)
+        gmsh.option.setNumber("Mesh.ElementOrder", 1)
 
-        # Try HXT first unless Delaunay is forced
-        if not force_delaunay:
-            try:
-                print("Attempting mesh generation with HXT...")
-                gmsh.option.setNumber("Mesh.Algorithm3D", 10)  # HXT
-                gmsh.model.mesh.generate(3)
-                print("HXT meshing successful")
-            except Exception as e:
-                print(f"HXT meshing failed: {str(e)}")
-                print("Falling back to Delaunay...")
-                gmsh.option.setNumber("Mesh.Algorithm3D", 1)  # Delaunay
-                gmsh.model.mesh.generate(3)
-        else:
-            print("Using Delaunay mesher as requested...")
+        if force_delaunay:
+            print("Using Delaunay mesher...")
             gmsh.option.setNumber("Mesh.Algorithm3D", 1)
-            gmsh.model.mesh.generate(3)
+        else:
+            print("Using Netgen mesher...")
+            gmsh.option.setNumber("Mesh.Algorithm3D", 4)
 
-        # Multi-stage optimization
+        gmsh.model.mesh.generate(3)
+
         for _ in range(3):
             gmsh.model.mesh.optimize("Netgen")
             gmsh.model.mesh.optimize("Gmsh")
+            gmsh.model.mesh.optimize("HighOrder")
 
         gmsh.write(vtk_path)
         self.vtk = meshio.read(vtk_path)
+        return  # optionally call self.get_metrics()
 
-        # Calculate quality metrics
-        elements = self.vtk.cells_dict["tetra"]
-        points = self.vtk.points
-        volumes = []
-        aspect_ratios = []
-
-        for tet in elements:
-            verts = points[tet]
-            edges = verts[1:] - verts[0]
-            volume = abs(np.dot(edges[0], np.cross(edges[1], edges[2]))) / 6
-            volumes.append(volume)
-
-            edge_lengths = np.sqrt(np.sum(edges**2, axis=1))
-            max_edge = np.max(edge_lengths)
-            min_edge = np.min(edge_lengths)
-            if min_edge > 0:
-                aspect_ratio = max_edge / min_edge
-                aspect_ratios.append(aspect_ratio)
-
-        stats = {
-            "num_elements": len(elements),
-            "avg_aspect_ratio": float(np.mean(aspect_ratios)),
-            "max_aspect_ratio": float(np.max(aspect_ratios)),
-            "volume_ratio": float(np.max(volumes) / np.min(volumes)),
-        }
-
-        print("\nMesh Quality Metrics:")
-        print(f"Number of elements: {stats['num_elements']}")
-        print(f"Average aspect ratio: {stats['avg_aspect_ratio']:.3f}")
-        print(f"Maximum aspect ratio: {stats['max_aspect_ratio']:.3f}")
-        print(f"Volume ratio (max/min): {stats['volume_ratio']:.3f}")
-
-
-
-        return stats
+    def compute_tet_aspect_ratios(self):
+        pts = self.vtk.points
+        elems = self.vtk.cells_dict["tetra"]
+        p = pts[elems]
+        e = np.linalg.norm(np.stack([
+            p[:,0]-p[:,1], p[:,0]-p[:,2], p[:,0]-p[:,3],
+            p[:,1]-p[:,2], p[:,1]-p[:,3], p[:,2]-p[:,3]
+        ], 1), axis=2)
+        le = e.max(1)
+        v = np.abs(np.einsum('ij,ij->i', p[:,0]-p[:,3], np.cross(p[:,1]-p[:,3], p[:,2]-p[:,3]))) / 6
+        A = lambda a,b,c: 0.5 * np.linalg.norm(np.cross(b-a, c-a), axis=1)
+        h = lambda a: 3*v / (A(*a)+1e-12)
+        ha = np.stack([
+            h((p[:,1],p[:,2],p[:,3])),
+            h((p[:,0],p[:,2],p[:,3])),
+            h((p[:,0],p[:,1],p[:,3])),
+            h((p[:,0],p[:,1],p[:,2]))
+        ], axis=1).min(1)
+        ar_np = le / (ha + 1e-12)
+        return np.max(ar_np), np.mean(ar_np)
 
     def extract_faces(self) -> "np.ndarray":
         """
-        Extracts triangles that make surface of the volumetric mesh.
+        Extracts triangles with consistent winding order that make up the 
+        surface of the volumetric mesh. Assumes standard tetrahedron winding 
+        resulting in outward-pointing normals.
 
         Returns:
-            np.ndarray: A numpy array containing triangle definitions
+            np.ndarray: A numpy array (N, 3) containing surface triangle 
+                        definitions with consistent winding.
         """
         tets = self.vtk.get_cells_type("tetra")
-        faces = np.vstack(
-            [tets[:, [0, 1, 2]], tets[:, [0, 1, 3]], tets[:, [0, 2, 3]], tets[:, [1, 2, 3]]]
-        )
-        faces = np.sort(faces, axis=1)
-        face_counter = Counter(map(tuple, faces))
+        if not tets.size:
+            return np.empty((0, 3), dtype=tets.dtype)
 
-        outer_faces = np.array([face for face, count in face_counter.items() if count == 1])
+        # Define faces for each tet with outward-pointing normal convention
+        original_faces = np.vstack([
+            tets[:, [1, 3, 2]],  # Opposing v0
+            tets[:, [0, 2, 3]],  # Opposing v1
+            tets[:, [0, 1, 2]],  # Opposing v2
+            tets[:, [0, 3, 1]]   # Opposing v3
+        ])
+
+        # Create canonical representation (sorted) for identification
+        sorted_faces = np.sort(original_faces, axis=1)
+        sorted_faces = [tuple(face) for face in sorted_faces]
+
+        # Count occurrences of canonical faces
+        face_counts = Counter(sorted_faces)
+
+        # Identify unique canonical faces (surface faces)
+        unique_sorted_faces = {face for face, count in face_counts.items() if count == 1}
+
+        # Retrieve the original oriented faces corresponding to the unique ones
+        triangle_mask = np.array([face_tuple in unique_sorted_faces for face_tuple in sorted_faces])
+        outer_faces = original_faces[triangle_mask]
+
+        return outer_faces
+
+
         return outer_faces
 
 

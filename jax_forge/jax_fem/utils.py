@@ -8,9 +8,12 @@ from functools import wraps
 
 from jax_forge.jax_fem import logger
 from jax_forge.jax_fem.generate_mesh import get_meshio_cell_type
+crt_file_path= os.path.dirname(__file__)
+data_dir= os.path.join(crt_file_path, "data")
+msh_dir= os.path.join(data_dir, "msh/jax_forge")
 
 
-def save_sol(fe, sol, sol_file, presses=None, cell_infos=None, point_infos=None):
+def save_sol(fe, sol, sol_file, cell_infos=None, point_infos=None):
     cell_type = get_meshio_cell_type(fe.ele_type)
     sol_dir = os.path.dirname(sol_file)
     
@@ -30,9 +33,6 @@ def save_sol(fe, sol, sol_file, presses=None, cell_infos=None, point_infos=None)
             out_mesh.point_data[name] = onp.array(data, dtype=onp.float32)
 
     out_mesh.write(sol_file)
-    if presses is not None:
-        press_path = os.path.splitext(sol_file)[0]
-        onp.savez(press_path,presses=[onp.array(press.points) for press in presses])
 
 
 def modify_vtu_file(input_file_path, output_file_path):

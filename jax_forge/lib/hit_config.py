@@ -20,6 +20,6 @@ total_time : float
 
 x_min_band : float
 x_max_band : float
-compression displacement : float
+compression_displacement : float
 rotation_euler_x: float=0
 total_time: float =1

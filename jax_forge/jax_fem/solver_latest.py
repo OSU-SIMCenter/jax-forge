@@ -32,23 +32,15 @@ import operator
 # from dask.distributed import Client, LocalCluster
 
 
-# Try importing pypardiso
+# Try importing pardis0, CuPy and related sparse solvers
 try:
     import pypardiso
-except ImportError:
-    pass
-
-# Try importing CuPy and related sparse solvers
-try:
     import cupy as cp
     import cupyx.scipy.sparse as cusparse
     from cupyx.scipy.sparse import csr_matrix
     from cupyx.scipy.sparse.linalg import spsolve
 except ImportError:
-    cp = None
-    cusparse = None
-    csr_matrix = None
-    spsolve = None
+    pass
 
 petsc_row_elim = True  # If True, use PETSc for row elimination, otherwise use JAX
 
@@ -738,14 +730,8 @@ def row_elimination_petsc(A, row_inds):
 # NOTE: requires CuPy and cupyx
 ################################################################################
 # CUDA kernel: zero a row and set diag=1
-try:
-    import cupy as cp
-except ImportError:
-    cp = None
-try:
-    import cupyx.scipy.sparse as cusparse
-except ImportError:
-    cusparse = None
+import cupy as cp
+import cupyx.scipy.sparse as cusparse
 import numpy as onp
 import scipy.sparse
 import math
@@ -1171,10 +1157,7 @@ def _kway_merge_triplets(sorted_chunks):
     
     return I_merged, J_merged, V_merged
 #==============================
-try:
-    import cupy as cp
-except ImportError:
-    cp = None
+import cupy as cp
 import cupyx.scipy.sparse as cusparse
 import scipy.sparse
 import numpy as onp
@@ -1658,10 +1641,7 @@ def get_A_multi_gpu_fast1(problem, n_gpus=None, use_processes=False, max_memory_
     
     return A_cpu
 
-try:
-    import cupy as cp
-except ImportError:
-    cp = None
+import cupy as cp
 import cupyx.scipy.sparse as cusparse
 import scipy.sparse
 import numpy as onp

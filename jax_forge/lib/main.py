@@ -43,17 +43,24 @@ from jax_forge.lib.boundary_conditions import build_cylinder_press_bcs, refresh_
 # =============================================================================
 # Mesh utilities
 # =============================================================================
-def open3d_to_json(o3d_mesh, json_path):
-    """Convert ForgeDataset mesh (Open3D) to the JSON format expected by jax-forge."""
-    vertices = np.asarray(o3d_mesh.vertices)
-    faces = np.asarray(o3d_mesh.triangles)
+def obj_to_json(obj_path, json_path):
+    """Convert an OBJ mesh file to JSON format expected by jax-forge.
+    Uses pure Python parsing to handle OBJ files with texture coordinates."""
+    vertices = []
+    faces = []
+    with open(str(obj_path), "r") as f:
+        for line in f:
+            if line.startswith("v "):
+                vertices.append([float(x) for x in line.split()[1:4]])
+            elif line.startswith("f "):
+                face = [int(x.split("/")[0]) - 1 for x in line.split()[1:]]
+                faces.append(face)
     data = {
-        "Vertices": vertices.flatten().tolist(),
-        "Triangles": faces.flatten().tolist(),
+        "Vertices": [v for row in vertices for v in row],
+        "Triangles": [i for row in faces for i in row],
     }
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump(data, f)
-
 
 def convert_meshio_to_jaxfem(meshio_mesh, ele_type="TET4"):
     """Convert a meshio mesh to a jax-fem Mesh object."""
@@ -98,8 +105,7 @@ def run_thermo_mech_cylinder_press_multi_hits():
             print(f"Warning: Could not remove {item}: {e}")
 
     # Load initial mesh
-    mesh_0 = o3d.io.read_triangle_mesh(str(stock_mesh_path))
-    open3d_to_json(mesh_0, json_mesh_path)
+    obj_to_json(stock_mesh_path, json_mesh_path)
     stock_mesh = MeshContainer.from_json(json_mesh_path)
     ele_type = "TET4"
     mesh = convert_meshio_to_jaxfem(stock_mesh.vtk, ele_type=ele_type)

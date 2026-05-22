@@ -40,9 +40,7 @@ from jax_forge.lib.time_stepper import AutomaticTimeStepperTM
 from jax_forge.lib.boundary_conditions import build_cylinder_press_bcs, refresh_problem_surface_integrals
 
 
-# =============================================================================
 # Mesh utilities
-# =============================================================================
 def obj_to_json(obj_path, json_path):
     """Convert an OBJ mesh file to JSON format expected by jax-forge.
     Uses pure Python parsing to handle OBJ files with texture coordinates."""
@@ -69,9 +67,7 @@ def convert_meshio_to_jaxfem(meshio_mesh, ele_type="TET4"):
     return Mesh(meshio_mesh.points, meshio_mesh.cells_dict[cell_type])
 
 
-# =============================================================================
 # Main thermo-mechanical driver for multi-hit forging simulation
-# =============================================================================
 def run_thermo_mech_cylinder_press_multi_hits():
     """
     Run a multi-hit forging simulation:
@@ -168,7 +164,7 @@ def run_thermo_mech_cylinder_press_multi_hits():
     sol_dT0 = np.array(sol_dT_initial)
     sol_u0 = np.zeros((len(mesh.points), 3))
 
-    # === Build problem once ===
+    #Build problem once
     print("\n" + "=" * 80)
     print("Building coupled thermo-mechanical problem...")
     print("=" * 80)
@@ -186,7 +182,7 @@ def run_thermo_mech_cylinder_press_multi_hits():
         location_fns=[_no_location, _no_location]
     )
 
-    # === Multi-hit loop ===
+    #Multi-hit loop
     current_sol_u = sol_u0
     current_sol_dT = sol_dT0
     current_int_vars = problem.internal_vars
@@ -229,7 +225,10 @@ def run_thermo_mech_cylinder_press_multi_hits():
 
         stepper.sol_list = [current_sol_u, current_sol_dT]
         stepper.sol_u, stepper.sol_dT = [current_sol_u, current_sol_dT]
-        stepper.int_vars = current_int_vars
+        # Reset ugrad_center (a5) to zeros at start of each hit to avoid NaN
+        a1, a2, a3, a4, a5, a6, a7, a8 = current_int_vars
+        a5_reset = np.zeros_like(a5)
+        stepper.int_vars = (a1, a2, a3, a4, a5_reset, a6, a7, a8)
 
         # Run
         print(f"\nStarting hit {hit_idx + 1} solver...")
@@ -250,7 +249,7 @@ def run_thermo_mech_cylinder_press_multi_hits():
         # Extract state at end of hit
         current_sol_u = stepper.sol_u
         current_sol_dT = stepper.sol_dT
-        current_int_vars = stepper.int_vars
+        a1, a2, a3, a4, a5, a6, a7, a8= current_int_vars
 
         print(f"\nHit {hit_idx + 1} completed successfully")
         print(f"  Converged in {stepper.step_count} steps")
@@ -260,7 +259,7 @@ def run_thermo_mech_cylinder_press_multi_hits():
         plot_path = os.path.join(data_dir, f"hit_{hit_idx + 1}_step_data.png")
         stepper.plot_step_data(save_path=plot_path)
 
-    # === Summary ===
+    #Summary
     print("\n" + "=" * 80)
     print("ALL HITS COMPLETED SUCCESSFULLY")
     print("=" * 80)

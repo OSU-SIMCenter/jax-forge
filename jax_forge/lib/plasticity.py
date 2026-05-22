@@ -40,11 +40,11 @@ class Plasticity(Problem):
             epsilon = 0.5 * (u_grad + u_grad.T)
             return epsilon
 
+        E = 70.0e3
+        nu = 0.3
+        mu = E / (2.0 * (1.0 + nu))
+        lmbda = E * nu / ((1 + nu) * (1 - 2 * nu))
         def stress(epsilon):
-            E = 70.0e3
-            nu = 0.3
-            mu = E / (2.0 * (1.0 + nu))
-            lmbda = E * nu / ((1 + nu) * (1 - 2 * nu))
             sigma = lmbda * np.trace(epsilon) * np.eye(self.dim) + 2 * mu * epsilon
             return sigma
 

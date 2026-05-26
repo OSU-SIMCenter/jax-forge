@@ -1,0 +1,23 @@
+scan:
+  band_width: 0.2
+  hot_zone:
+  - 0.3
+  - 0.9
+  overlap: 0.3
+  v_platen: 2.04
+noise:
+  band_center_scale: 0.05
+  depth_scale: 0.05
+  rotation_width: 5.0
+run:
+  n_series: 1
+  add_noise: true
+  save_vtk: true
+  random_seed: 42
+one_press:
+  description: single depth, no rotation
+  position_configs:
+  - depths:
+    - 0.4
+    rotations:
+    - 0.0

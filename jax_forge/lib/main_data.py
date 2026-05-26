@@ -34,12 +34,12 @@ _ = jax.devices()
 
 from jax_forge.jax_fem.generate_mesh import get_meshio_cell_type, Mesh
 
-from mesh_container import MeshContainer
-from hit_config import Hit
-from lib.constitutive import ThermalMechanical
-from lib.time_stepper import AutomaticTimeStepperTM
-from lib.boundary_conditions import build_cylinder_press_bcs, refresh_problem_surface_integrals
-from data_storage import ForgingDBMS
+from jax_forge.lib.mesh_container import MeshContainer
+from jax_forge.lib.hit_config import Hit
+from jax_forge.lib.constitutive import ThermalMechanical
+from jax_forge.lib.time_stepper import AutomaticTimeStepperTM
+from jax_forge.lib.boundary_conditions import build_cylinder_press_bcs, refresh_problem_surface_integrals
+from jax_forge.lib.data_storage import ForgingDBMS
 
 
 # =============================================================================
@@ -366,7 +366,7 @@ def main():
             elif l.startswith('f '): faces.append([int(x.split('/')[0])-1 for x in l.strip().split()[1:4]])
     import json
     with open(str(json_mesh_path), 'w') as j_f:
-        json.dump({'vertices': verts, 'triangles': faces}, j_f)
+        json.dump({'Vertices': [x for v in verts for x in v], 'Triangles': [x for t in faces for x in t]}, j_f)
     stock_mesh = MeshContainer.from_json(json_mesh_path)
     ele_type = "TET4"
     mesh = convert_meshio_to_jaxfem(stock_mesh.vtk, ele_type=ele_type)

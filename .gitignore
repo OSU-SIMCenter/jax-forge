@@ -186,3 +186,10 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+*.backup
+*.vtu
+*.vtk
+*.stl
+*.db
+data/vtk_*/
+*.gif

@@ -169,9 +169,9 @@ if __name__ == "__main__":
     goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
     goal_mesh = pv.read_meshio(goal_mesh_path,file_format='obj')
     # pv.start_xvfb()
-    for i in range(100):
-        execute_runs(db,configs,sequence_name=None,
-                    goal_mesh=goal_mesh,plotting=True, add_noise=True)
+    for i in range(1):
+        execute_runs(db,configs,sequence_name="one_shot_seq",
+                    goal_mesh=goal_mesh,plotting=True, add_noise=False)
     
     # series_id = "5f662c69-e86a-445e-b619-4cc89b5a55c0"
     # visualize_series_parallel(series_id, db,max_workers=24,goal_mesh=goal_mesh,out_path="data/gifs")

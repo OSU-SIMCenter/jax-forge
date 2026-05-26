@@ -182,7 +182,7 @@ def create_combined_parallel(meshes: List["MeshContainer"],
     try:
         import imageio
         print("Creating GIF from frames...")
-        with imageio.get_writer(out_path, mode='I', duration=0.2) as writer:
+        with imageio.get_writer(out_path, mode='I', duration=0.2,loop=0) as writer:
             for _, frame_path in temp_frame_paths:
                 writer.append_data(imageio.imread(frame_path))
                 # Remove temporary frame after adding to GIF
@@ -215,7 +215,6 @@ def visualize_series_parallel(series_id, db, ref='tool', goal_mesh=None, last_fr
                               strike['press_object'],
                               strike['translation'],
                               strike['rotation'],
-                              ref=ref,
                               num_presses=2)
         tool_meshes.extend(tm)
         part_meshes.extend(pm)

@@ -111,10 +111,10 @@ class ThermalMechanicalSim:
             custom_checks = custom_thermal_dirichlet_bc_info[0]
             custom_vecs = custom_thermal_dirichlet_bc_info[1]
             custom_temperature_differences = custom_thermal_dirichlet_bc_info[2]
-            temperature_differences[custom_checks[0]] = custom_temperature_differences[0][
+            temperature_differences[0][custom_checks[0]] = custom_temperature_differences[0][
                 custom_checks[0]
             ]
-            checks[custom_checks[0]] = custom_checks[0][custom_checks[0]]
+            checks[0][custom_checks[0]] = custom_checks[0][custom_checks[0]]
 
         predicted_temperature_differences = onp.copy(self.sol_list[1])
         predicted_temperature_differences[checks[0]] = temperature_differences[0][checks[0]]
@@ -193,8 +193,18 @@ class ThermalMechanicalSim:
         problem.set_params([self.sol_list[0], self.sol_list[1], self.dt])
         problem.fes[0].update_Dirichlet_boundary_conditions(dirichlet_bc_info[0])
         problem.fes[1].update_Dirichlet_boundary_conditions(dirichlet_bc_info[1])
+        # Original CG/jacobi block (only works for symmetric positive-definite systems):
+        # solver_options = {"petsc_solver": {"ksp_type": "cg", "pc_type": "jacobi"}, "initial_guess": initial_guess}
+        # Switched to GMRES/eisenstat to match plasticity_sim, which handles non-symmetric systems from cogging:
         solver_options = {
-            "petsc_solver": {"ksp_type": "cg", "pc_type": "jacobi"},
+            "petsc_solver": {
+                "ksp_type": "gmres",
+                "pc_type": "eisenstat",
+                "ksp_gmres_restart": 30,
+                "ksp_rtol": 1e-4,
+                "ksp_max_it": 1000,
+                "ksp_monitor": None,
+            },
             "initial_guess": initial_guess,
         }
         # solver_options = {'petsc_solver': {'ksp_type': 'bcgsl', 'pc_type': 'ilu'}, 'initial_guess': initial_guess}

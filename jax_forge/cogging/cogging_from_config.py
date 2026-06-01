@@ -53,7 +53,7 @@ def init_run(db):
     
     # Last, create a simulation handler
     min_safe_x = np.min(ref_mesh.vtk.points[:,0])
-    sim_handler = SimulationHandler(press_info=press_info, mesh_data=proc_mesh)
+    sim_handler = SimulationHandler(press_info=press_info, mesh_data=proc_mesh,thermalMechanicalCoupling=True)
 
     return (series_id, sim_handler, press_id, min_safe_x)
 

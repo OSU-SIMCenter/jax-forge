@@ -32,6 +32,7 @@ class SimulationHandler:
         self.press_info: PressInfo = press_info
         self.thermalMechanicalCoupling = thermalMechanicalCoupling
         self.setup_logging = setup_logging
+        self.unity_result = None
         if mesh_data:
             self.__setup_jax()
         atexit.register(self.__wait_for_setup)
@@ -76,7 +77,7 @@ class SimulationHandler:
             return {
                 "Vertices": json["Vertices"],
                 "Triangles": json["Triangles"],
-                "Steps": 1,
+                "Steps": [1],
             }
         return self.unity_result
 
@@ -121,60 +122,7 @@ class SimulationHandler:
         checks = onp.full((1, self.mesh.vtk.points.shape[0]), False)
         checks[0][onp.unique(self.mesh.extract_faces())] = True
         return [checks, vecs, temperature_differences]
-
-    def execute_simulation(
-        self,
-        force: float,
-        quaternion: "list[float]",
-        translation_vector: "list[float]",
-        step_size: float = 0.01,
-    ) -> "MeshContainer":
-
-        self.__setup_logging()
-        self.__wait_for_setup()
-
-        flattened_vertices_obj = []
-        presses = [
-            Press(self.mesh, translation_vector, quaternion, force, self.press_info),
-            Press(self.mesh, translation_vector, quaternion, -force, self.press_info),
-        ]
-        if isinstance(self.problem, ThermalMechanical):
-            simulation = ThermalMechanicalSim(
-                self.problem,
-                presses,
-                self.mesh,
-                self.data_dir,
-                self.get_custom_plasticity_dirichlet_bc_info(),
-                self.get_custom_thermal_dirichlet_bc_info(),
-            )
-        elif isinstance(self.problem, Plasticity):
-            simulation = PlasticitySim(
-                self.problem,
-                presses,
-                self.data_dir,
-                self.get_custom_plasticity_dirichlet_bc_info(),
-            )
-        num_steps = force // step_size if not step_size == 0 else 25
-        for i in range(num_steps):
-            print(f"STEP {i+1}")
-            simulation.update(dirichlet_bc_info=True)
-            res_val = simulation.res_vals[-1]
-            if res_val > 1:
-                break
-            # update mesh
-            self.mesh.vtk.points = self.jax_mesh.points + simulation.sol_list[0]
-            self.mesh.__get_surface()
-            flattened_vertices_obj.extend(self.mesh.serialize_obj()["Vertices"])
-        result_surface_mesh = self.mesh.serialize_obj()
-        self.unity_result = {
-            "Vertices": flattened_vertices_obj,
-            "Triangles": result_surface_mesh["Triangles"],
-            "Steps": i + 1,
-        }
-        # start setting up next problem
-        threading.Thread(target=self.__setup_jax, daemon=True).start()
-        return self.mesh
-
+        
     # TODO we should change force -> displacement (?) -
     # we will eventually want to actually allow a true Force
     def execute_simulation_adaptive_step(
@@ -189,7 +137,7 @@ class SimulationHandler:
         self.__wait_for_setup()
 
 
-        min_step_size: float = 1e-2
+        min_step_size: float = 1e-4
         max_step_size: float = 0.1
         growth_factor: float = 1.5
 

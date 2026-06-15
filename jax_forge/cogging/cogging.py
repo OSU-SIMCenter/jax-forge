@@ -12,7 +12,12 @@ import gmsh
 import uuid
 import glob
 import yaml
+# config.update("jax_enable_x64", True)
+import jax
 
+
+print(jax.devices())
+raise()
 yaml_path = get_jaxforge_root() / "configs/cogging.yml"
 
 with open(yaml_path, "r") as f:

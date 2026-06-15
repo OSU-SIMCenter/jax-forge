@@ -31,7 +31,6 @@ def init_run(db):
     ref_mesh_path = mesh_dict["ref_cyl_stock"].get('json_path')    
     proc_mesh_path = mesh_dict["proc_cyl_stock"].get('json_path')
 
-
     # target_mesh_path = mesh_dict["target_rect"].get('path')
 
     ref_mesh = MeshContainer.from_json(ref_mesh_path)

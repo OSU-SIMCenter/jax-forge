@@ -1,7 +1,7 @@
 from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.utils.utils import get_jaxforge_root,get_project_mesh_dict
+from jax_forge.utils.common import get_jaxforge_root,get_project_mesh_dict
 from jax_forge.data_storage.series_viewer import visualize_series_parallel
 
 from scipy.spatial.transform import Rotation
@@ -15,9 +15,6 @@ import yaml
 # config.update("jax_enable_x64", True)
 import jax
 
-
-print(jax.devices())
-raise()
 yaml_path = get_jaxforge_root() / "configs/cogging.yml"
 
 with open(yaml_path, "r") as f:
@@ -60,7 +57,8 @@ print(f"Starting length of the cylinder is: {length}")
 # Reverse the translation vectors to start at the "gripped end first"
 translation_vectors = [[x, 0, 0] for x in np.linspace(-x_min, -(x_max - press_info.width), length_hits)]
 print(f"Performing the following translations in xyz {translation_vectors}")
-# raise()
+
+
 # alternating sequence of degrees e.g. 90,45,180,135
 degrees = [90 * (n - 1) for x in range(1, 2) for n in (2 * x + 1, 2 * x)]
 print(f"Performing the following rotations in xyz {[(d, 0, 0) for d in degrees]}")
@@ -69,8 +67,6 @@ depths = [0.1]
 total_hits = len(translation_vectors) * len(rotations) * len(depths)
 print(f"Performing {total_hits} deformations.")
 
-#Perform the heating step #TODO integrate with Thomas' heating code:
-#Will use dummy data for now.
 
 #Perform the cogging operation
 

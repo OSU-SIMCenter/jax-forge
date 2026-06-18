@@ -1,5 +1,6 @@
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.utils.utils import get_jaxforge_root, extract_meshes
+from jax_forge.utils.common import get_jaxforge_root
+from jax_forge.utils.utils import extract_meshes
 import pyvista as pv
 import numpy as np
 import os
@@ -238,25 +239,17 @@ if __name__ == "__main__":
     from jax_forge.utils.utils import get_jaxforge_root,get_project_mesh_dict
     
     root = get_jaxforge_root().parent
-    # db_path = root / "logs" / "crossq_05-23-2025" / "crossq_05-23-2025-database.db"
-    # db_path = '/local/scratch/groves/jax-forgeRL/models/forge-net/forge_net/data/databases/noisy_cogging.db'
-    # db_path = "/local/scratch/groves/jax-forgeRL/jax-forge/data/clean_database_test.db"
-    db_path = "/local/scratch/groves/jax-forgeRL/data/hi-fi-cogging.db"
     db = DBMS(db_path=db_path)
-    # db.remove_empty_series() # clean up the database - this deletes empty entries
-    # db.remove_empty_strikes()
+    db.remove_empty_series() # clean up the database - this deletes empty entries
     series_ids = db.get_series_ids()
+    #or get data conditionally
     #series_ids = db.get_lastn_series(n=100, min_strikes=20) # e.g get the last n series 
     # print(f"Found qualifying series_ids {series_ids}")
     pv.start_xvfb() # This is for running the series_viewer headless e.g over SSH
     out_path = "/local/scratch/groves/jax-forgeRL/data/rand_cogging/data/rand_cogging/"
     goal_mesh_path = get_project_mesh_dict()["target_rect"].get('obj_path')
     goal_mesh = pv.read_meshio(filename=goal_mesh_path,file_format='obj')
-    # series_ids = series_ids[-15:] # OR get a specific series
-    # series_ids = ["72f102a6-9d91-490e-8a81-0c64ef0b9945"]
-    # series_ids = ["032abac8-1ec5-4668-bf6c-6c85f041da81"]
-    # series_ids = ["ad756cb5-d4df-4fa3-abfe-c562d813858e"]
-    # series_ids = ["3abff69b-8adf-4ce8-8492-b07325c47861"]
+
     visualize_series_parallel(db=db, 
                             series_id=series_ids[4], 
                             max_workers=36,

@@ -1,5 +1,5 @@
 from jax_forge.lib.press_info import PressInfo
-from jax_forge.utils.utils import get_jaxforge_root, get_project_mesh_dict
+from jax_forge.utils.common import get_jaxforge_root, get_project_mesh_dict
 import sqlite3
 import glob
 import json

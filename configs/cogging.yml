@@ -1,37 +1,11 @@
-# cyl_to_totem:
-#   metadata:
-#     input_geometry_path: "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/large.json"
-#     target_geometry_path: "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/scaled_totempole.obj"
-#     description: 'cylinder_to_totem_pole'
-#     shapes: ['octagon', 'hexagon', 'rectangle']
-#     press_id: 2
-
-#   position_configs:
-#     - relative_position: 0.25  # Start of octagon section
-#       rotations: [[0, 0, 0], [45, 0, 0], [90, 0, 0], [135, 0, 0]]
-#       depths: [0.1,0.05]
-    
-#     # ... more positions for octagon section ...
-    
-#     - relative_position: 0.50  # Start of hexagon section
-#       rotations: [[0, 0, 0], [60, 0, 0], [120, 0, 0]]
-#       depths: [0.1,0.05]
-    
-#     # ... more positions for hexagon section ...
-    
-#     - relative_position: 0.75  # Start of rectangle section
-#       rotations: [[0, 0, 0], [90, 0, 0]]
-#       depths: [0.1,0.05]
-    
-#     # ... more positions for rectangle section ...
-one_shot_seq:
+one_shot:
   metadata:
     input_geometry_path: "/local/scratch/coding_projects/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/roundstock.obj"
     target_geometry_path: None
     description: 'single shot for testing'
     press_id: 2
 
-  position_configs:  # Start of rectangle section
+  position_configs:
     - relative_position: 0.0   
       rotations: [[0, 0, 0]]
       depths: [0.05]
@@ -44,44 +18,38 @@ cyl_to_rect:
     description: 'cylinder_to_rectangle'
     press_id: 2
 
-  position_configs:  # Start of rectangle section
+  position_configs:  
     - relative_position: 0.0   
       rotations: [[0, 0, 0], [90, 0, 0]]
-      depths: [0.1,0.1]
+      depths: [0.15,0.15]
 
 cyl_to_hex:
   metadata:
-    input_geometry_path: "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/large.json"
-    target_geometry_path: None
     description: 'cylinder to hexagon cross section'
     press_id: 2
 
   position_configs:
-    - relative_position: 0.0  # Start of rectangle section
+    - relative_position: 0.0  
       rotations: [[0, 0, 0], [60, 0, 0], [120,0,0]]
-      depths: [0.05,0.05]
+      depths: [0.1,0.1]
 
 cyl_to_oct:
   metadata:
-    input_geometry_path: "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/large.json"
-    target_geometry_path: None
     description: 'cylinder to octagon cross section'
     press_id: 2
 
   position_configs:
-    - relative_position: 0.0  # Start of rectangle section
+    - relative_position: 0.0  #
       rotations: [[0, 0, 0], [90, 0, 0], [45, 0, 0], [135, 0, 0]]
       depths: [0.05,0.025]
 
 cyl_to_dodec:
   metadata:
-    input_geometry_path: "/Users/josh/coding_projects/rl_proj/jax-forgeRL/jax-forge/jax_forge/sample_mesh/cylindrical/large.json"
-    target_geometry_path: None
     description: 'cylinder to dodecagon cross section'
     press_id: 2
 
   position_configs:
-    - relative_position: 0.0  # Start of rectangle section
+    - relative_position: 0.0  
       rotations: [[0, 0, 0], [30, 0, 0], [60, 0, 0], [90, 0, 0],[120,0,0],[150,0,0]]
       depths: [0.05,0.025]
 

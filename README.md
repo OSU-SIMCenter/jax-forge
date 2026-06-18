@@ -1,5 +1,11 @@
 # jax-forge
-An incremental forge process model built on JAX-FEM. Built for the purposes of modeling forging operations with differentiability.
+An incremental forge process model built on JAX-FEM. Built for the purposes of modeling forging operations and creating synthetic datasets
+
+To run heuristic cogging sequences and generate synthetic data see cogging/heuristic_cogging.py. Resulting data is stored in SQLite database in data folder and produces outputs like:
+
+![Cylindrical Stock to Rectangular Bar](media/cyl_to_rect.gif)
+![Cylindrical Stock to Hexagonal Bar](media/cyl_to_hex.gif)
+
 
 
 ## Original jax-fem library
@@ -26,29 +32,3 @@ pip install -U "jax[cuda12]"
 pip install jax
 
 ```
-
-## Docker
-
-### Building the image
-
-To build the cpu image:
-
-```{console}
-docker build -t jaxfem-cpu .
-```
-
-To run:
-
-```{console}
-docker run --rm -p 5000:5000 jaxfem-cpu
-```
-
-### Running the image
-
-To run the image:
-
-```{console}
-docker run --rm -p 5000:5000 jaxfem-cpu
-```
-
-> If running mac, you may need to use a different port number.

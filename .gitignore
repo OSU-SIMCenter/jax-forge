@@ -1,12 +1,19 @@
 /data
 /jax_forge/tmpviz/
 /jax_forge/tmp/
+/data
+/jax_forge/tmpviz
+/jax_forge/tmp
+jax_forge/notebooks/figures
 /data/runs
 /data/gifs
 /data/csv
 .devcontainer
 tmp.obj
 .DS_Store
+/assets/
+/results/
+/.vscode/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

@@ -4,7 +4,7 @@ from jax_forge.jax_fem.utils import save_sol
 import os
 import time
 
-from jax_forge.lib.utilities import get_dirichlet_bc_info
+from jax_forge.utils.utils import get_dirichlet_bc_info
 from jax_forge.lib.press import Press
 from jax_forge.lib.plasticity import Plasticity
 
@@ -108,7 +108,7 @@ class PlasticitySim:
         # solver_options = {'initial_guess': initial_guess}
         sol_list, res_val = solver(problem, solver_options=solver_options)
 
-        # problem.update_stress_strain(sol_list[0])
+        problem.update_stress_strain(sol_list[0])
         # avg_stress = problem.compute_avg_stress()
         if save_path:
             save_sol(problem.fe, sol_list[0], save_path, presses=self.presses)

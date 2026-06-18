@@ -1,5 +1,5 @@
 from jax_forge.lib.press_info import PressInfo
-from jax_forge.lib.utilities import get_jaxforge_root, get_project_mesh_dict
+from jax_forge.utils.common import get_jaxforge_root, get_project_mesh_dict
 import sqlite3
 import glob
 import json
@@ -7,9 +7,49 @@ import datetime
 import os
 import shutil
 import datetime
+import datetime
+import os
+import shutil
+import datetime
 
 
 class DBMS:
+    """
+    Database Management System for handling SQLite database connections and operations.
+    
+    This class provides database management functionality with different behavior for 
+    developers and end users:
+    
+    For developers:
+    - Allows explicit control over database location through db_path parameter
+    - Provides 'new' flag to create fresh database files for testing
+    - Prevents accidental overwriting of existing databases unless explicitly requested
+    
+    For end users:
+    - Automatically finds or creates a database in the standard location
+    - Creates a new database on first run if none exists
+    - Connects to the existing database on subsequent runs
+    
+    Parameters:
+    -----------
+    db_path : str or Path, optional
+        Explicit path to the database file. If None, uses default location.
+    database_name : str, default="database"
+        Name of the database when using default paths.
+    new : bool, optional
+        If True, creates a new empty database regardless of whether one already exists.
+        If False/None and db_path is provided, raises an error if the path doesn't exist.
+    
+    Raises:
+    -------
+    FileNotFoundError
+        When db_path is specified, new=False, and the database file doesn't exist.
+    """
+    def __init__(self, db_path=None, database_name="database", new=None):
+
+        self._db_path = db_path
+        self._database_name = database_name
+        
     """
     Database Management System for handling SQLite database connections and operations.
     
@@ -54,8 +94,17 @@ class DBMS:
                     self.current_series = None
                     self.conn = sqlite3.connect(db_path, check_same_thread=True)
                 else:
-                    raise FileNotFoundError(f"Database file not found: {self._db_path}")
+                    raise FileNotFoundError(f"Database file not found: {self._db_path} \n \
+                    If you are creating a new database set the \"new\" flag to True when creating the DBMS class")
         else:
+            # Set the default path when db_path is None
+            self._db_path = get_jaxforge_root() / "data_storage/database.db"
+            
+            if new or not self._db_path.exists():
+                self._create_empty_database()
+            else:
+                self.current_series = None
+                self.conn = sqlite3.connect(self._db_path, check_same_thread=False)
             # Set the default path when db_path is None
             self._db_path = get_jaxforge_root() / "data_storage/database.db"
             
@@ -66,6 +115,7 @@ class DBMS:
                 self.conn = sqlite3.connect(self._db_path, check_same_thread=False)
 
     def __del__(self):
+        self.close()
         self.close()
         print("Database connection closed.")
 
@@ -81,7 +131,10 @@ class DBMS:
         
         # Check if the database file already exists
         if os.path.exists(self._db_path):
-            raise FileExistsError(f"Database file already exists at {self._db_path}. Aborting to prevent overwriting existing data.")
+            raise FileExistsError(f"Database file already exists at {self._db_path}. \
+                                  Aborting to prevent overwriting existing data.\
+                                  If you want to continue writing to this database set the \"new\" \
+                                  flag to False when creating the DBMS Class")
         
         # Ensure the directory exists
         db_dir = os.path.dirname(self._db_path)
@@ -273,7 +326,9 @@ class DBMS:
         :reuturn: JSON definition of target mesh, represents obj
         """
         print("getting target mesh with mesh_id ", mesh_id)
+        print("getting target mesh with mesh_id ", mesh_id)
         # Get mesh data from the database
+        query = f"SELECT mesh_definition FROM mesh_library WHERE mesh_id = {mesh_id}"
         query = f"SELECT mesh_definition FROM mesh_library WHERE mesh_id = {mesh_id}"
         cur = self.conn.cursor()
         cur.execute(query)
@@ -281,6 +336,8 @@ class DBMS:
         return mesh[0]
 
     def get_presses(self, press_id: int) -> "PressInfo":
+
+        self.ensure_connection()
 
         self.ensure_connection()
         # Get hammer data from the database
@@ -294,14 +351,20 @@ class DBMS:
 
 
     def record_strike(
+
+    def record_strike(
         self,
         position: "list[int]",
         rotation: "list[int]",
         result: "dict[str,object]",
         press_id: int,
         temperatures=None,
+        temperatures=None,
         current_series=None,
         current_step=None,
+        score: int=0,
+        score_type: str=""
+
         score: int=0,
         score_type: str=""
 
@@ -361,6 +424,55 @@ class DBMS:
             current_step = self.current_step
         
         query = """
+            INSERT INTO strike
+            (position, rotation, result, temperatures,
+            step_number, series_id, press_id, score, score_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+        params = (json.dumps(position), json.dumps(rotation), json.dumps(result),
+                  json.dumps(temperatures), current_step, current_series, 
+                  press_id, score, score_type)
+        cur = self.conn.cursor()
+        cur.execute(query,params)
+        self.conn.commit()
+        self.current_step += 1
+        return True
+    
+    def record_heating(
+        self,
+        position: "list[int]",
+        power: int,
+        duration: int,
+        temperatures: "dict[str,object]",
+        current_series=None,
+        current_step=None
+    ) -> bool:
+        """
+        Records a heating simulation to the database
+
+        :param [position]: array [x,y,z] representing the translation applied
+        :param power: integer representing the power setting of the induction coil
+        :param duration: integer representing the time in seconds in the induction coil
+        :param [temperature_result]: the resulting temperature array
+        :param [press_id]: the id correcsponding to the definition of the press in the database
+        :param [current_series]: OPTIONAL, id will be stored in the DBMS object
+        :param [current_step]: OPTIONAL,  id will be stored in the DBMS object
+        """
+        if current_series is None:
+            # self.current_step += 1  # Do not incrememet step number - wait for the hit
+            current_series = self.current_series
+            current_step = self.current_step
+        
+        query = """
+            INSERT INTO heating
+            (position, power, duration, temperatures, series_id, step_number)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """
+        params = (json.dumps(position), power, duration,
+                   json.dumps(temperatures), current_series, current_step)
+        
+        
+        query = """
             INSERT INTO heating
             (position, power, duration, temperatures, series_id, step_number)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -370,9 +482,12 @@ class DBMS:
         
         cur = self.conn.cursor()
         cur.execute(query,params)
+        cur.execute(query,params)
         self.conn.commit()
         return True
 
+    def start_series(self, series_id: str, start_mesh: dict, target_mesh_id: int, 
+                    player_id: str = None, player_type: str = "HMN") -> bool:
     def start_series(self, series_id: str, start_mesh: dict, target_mesh_id: int, 
                     player_id: str = None, player_type: str = "HMN") -> bool:
         """
@@ -393,9 +508,26 @@ class DBMS:
         
         # Check if series exists
         query = "SELECT count(*) FROM part_series WHERE id = ?"
+        
+        :param series_id: A GUID (UUIDv4) that uniquely identified this series
+        :param start_mesh: JSON representation of the starting mesh
+        :param target_mesh_id: Target Id as an integer of the target mesh
+        :param player_id: Identifier for the player (human or RL agent)
+        :param player_type: Type of player ("HMN" for human, "RL" for RL agent)
+        :return: True if a new series was created, False if existing series was used
+        """
+
+        # Validate required parameters
+        assert player_id is not None, "player_id must be provided"
+        assert player_type in ["HMN", "SIM","RL"], "player_type must be either 'HMN', 'SIM', or 'RL'"
+        
+        # Check if series exists
+        query = "SELECT count(*) FROM part_series WHERE id = ?"
         cur = self.conn.cursor()
         cur.execute(query, (series_id,))
+        cur.execute(query, (series_id,))
         if cur.fetchone()[0] > 0:
+            self.swap_series(series_id)
             self.swap_series(series_id)
             return False
         
@@ -417,11 +549,33 @@ class DBMS:
         params = (series_id, start_mesh_json, target_mesh_json, player_id, player_type, timestamp)
         
         # Execute and commit
+        
+        # Set current series and reset step counter
+        self.current_series = series_id
+        self.current_step = 1
+        
+        # Convert start_mesh to JSON string if it's a dict
+        start_mesh_json = json.dumps(start_mesh) if isinstance(start_mesh, dict) else start_mesh
+        target_mesh_json = json.dumps(target_mesh_id) if isinstance(target_mesh_id, int) else target_mesh_id
+
+        
+        timestamp = datetime.datetime.now().isoformat()
+        query = """
+            INSERT INTO part_series 
+            (id, start_mesh, target_mesh_id, player_id, player_type, time_start) 
+            VALUES (?, ?, ?, ?, ?, ?)
+        """
+        params = (series_id, start_mesh_json, target_mesh_json, player_id, player_type, timestamp)
+        
+        # Execute and commit
         cur = self.conn.cursor()
+        cur.execute(query, params)
         cur.execute(query, params)
         self.conn.commit()
         
+        
         return True
+    #NOTE - as far as I can tell this is never used - can we delete it?
     #NOTE - as far as I can tell this is never used - can we delete it?
     def end_series(self, score: float) -> bool:
         """
@@ -571,6 +725,67 @@ class DBMS:
         return series
     
     def get_strikes_by_series(self, id: str) -> "list[dict[str,object]]":
+    
+    def get_series_info(self, id: str):
+        """
+        Returns the data associated with the series as a dictionary
+        where keys are column names and values are query results
+        """
+        self.ensure_connection()
+        query = f"SELECT * FROM part_series WHERE id = '{id}'"
+        cur = self.conn.cursor()
+        cur.execute(query)
+        
+        # Get column names from cursor description
+        column_names = [desc[0] for desc in cur.description]
+        
+        # Fetch the result
+        result = cur.fetchone()  # Assuming id is unique and returns only one row
+        
+        # If no result was found, return None
+        if result is None:
+            return None
+        
+        # Create a dictionary using column names as keys
+        result_dict = dict(zip(column_names, result))
+        
+        return result_dict
+
+    def pass_strike_series(self, id: str) -> "list[dict[str,object]]":
+        """
+        Returns all strikes associated with series
+
+        :param [id]: The id of the series you want to retrieve
+        :return: list of dictionaries where each in list represents a strike
+        """
+        
+        self.ensure_connection()
+        # Get all series
+        if(id != ""):
+            query = f"SELECT result, position, rotation, press_id FROM strike WHERE \
+                series_id = '{id}' ORDER BY step_number"
+        else:
+            query = f"SELECT result, position, rotation, press_id FROM strike ORDER BY step_number"
+        cur = self.conn.cursor()
+        cur.execute(query)
+        result = cur.fetchall()
+        series = []
+        for strike in result:
+
+            step = {
+                # JSON requires double quotes
+                # db will sometimes save as single quotes causing code to crash
+                "result": str(strike[0].replace("'", '"')),
+                "translation": list(map(float, json.loads(strike[1]))),
+                "rotation": list(map(float, json.loads(strike[2]))),
+                "press_object": self.get_presses(strike[3]),
+            }
+            series.append(step)
+
+        return series
+
+    
+    def pass_strike_meshes(self, id: str) -> "list[dict[str,object]]":
         """
         Returns all strikes associated with series
 
@@ -579,6 +794,46 @@ class DBMS:
         """
         self.ensure_connection()
         # Get all series
+        if(id != ""):
+            query = f"SELECT position, rotation, press_id, result FROM strike WHERE \
+                series_id = '{id}' ORDER BY step_number"
+        else:
+            query = f"SELECT position, rotation, press_id, result FROM strike ORDER BY step_number"
+        cur = self.conn.cursor()
+        cur.execute(query)
+        result = cur.fetchall()
+        series = []
+        for strike in result:
+
+            step = {
+                # JSON requires double quotes
+                # db will sometimes save as single quotes causing code to crash
+                # "result": str(strike[0].replace("'", '"')),
+                "translation": list(map(float, json.loads(strike[0]))),
+                "rotation": list(map(float, json.loads(strike[1]))),
+                "press_object": self.get_presses(strike[2]),
+
+            }
+            series.append(step)
+
+        return series
+    
+    def get_strikes_by_series(self, id: str) -> "list[dict[str,object]]":
+        """
+        Returns all strikes associated with series
+
+        :param [id]: The id of the series you want to retrieve
+        :return: list of dictionaries where each in list represents a strike
+        """
+        self.ensure_connection()
+        self.ensure_connection()
+        # Get all series
+        if(id != ""):
+            print(id)
+            query = f"SELECT result, position, rotation, press_id FROM strike WHERE \
+                series_id = '{id}' ORDER BY step_number"
+        else:
+            query = f"SELECT result, position, rotation, press_id FROM strike ORDER BY step_number"
         if(id != ""):
             print(id)
             query = f"SELECT result, position, rotation, press_id FROM strike WHERE \
@@ -637,12 +892,50 @@ class DBMS:
         # Note: If fewer than n series meet the criteria, only those available are returned
         return series_ids
       
+    
+    def get_lastn_series(self, n=10, min_strikes=25):
+        """
+        Retrieves the n most recent series that have at least min_strikes associated with them.
+        
+        :param n: Maximum number of series to retrieve (default: 10)
+                    If fewer than n series meet the criteria, all matching series are returned
+        :param min_strikes: Minimum number of strikes required (default: 25)
+        :return: List of series IDs that meet the criteria, ordered by most recent first
+        """
+        self.ensure_connection()
+        
+        query = """
+        SELECT ps.id 
+        FROM part_series ps
+        JOIN (
+            SELECT series_id, COUNT(*) as strike_count
+            FROM strike
+            GROUP BY series_id
+            HAVING COUNT(*) >= ?
+        ) s ON ps.id = s.series_id
+        ORDER BY ps.time_start DESC
+        LIMIT ?
+        """
+        
+        cur = self.conn.cursor()
+        cur.execute(query, (min_strikes, n))
+        result = cur.fetchall()
+        
+        # Extract series IDs from the result
+        series_ids = [row[0] for row in result]
+        
+        # Note: If fewer than n series meet the criteria, only those available are returned
+        return series_ids
+      
     def get_series_ids(self):
         """
         Returns a list of all series ids available in the database
         :return: List of ids
         """
         # Get all series ids
+        self.ensure_connection()
+        query = "SELECT series_id FROM strike"
+
         self.ensure_connection()
         query = "SELECT series_id FROM strike"
 
@@ -653,6 +946,9 @@ class DBMS:
         for id in result:
             series_ids.append(id[0])
         return series_ids
+
+
+    def remove_empty_series(self):
 
 
     def remove_empty_series(self):
@@ -676,11 +972,54 @@ class DBMS:
         self.conn.commit()
 
 
+    
+    def remove_empty_strikes(self):
+        """
+        Removes all strikes that have either empty vertices list or empty steps list
+        """
+        query = "DELETE FROM strike WHERE JSON_EXTRACT(result, '$.Vertices') = '[]' OR JSON_EXTRACT(result, '$.Steps') = '[]'"
+        cur = self.conn.cursor()
+        cur.execute(query)
+        self.conn.commit()
+
+
     def remove_series(self, series_id):
         query = "DELETE FROM part_series WHERE id = ?"
         cur = self.conn.cursor()
         cur.execute(query, (series_id,))
         self.conn.commit()
+    
+    def remove_series_outside_timerange(self, start_time, end_time):
+        """
+        Removes all series that are outside the specified timerange.
+        
+        :param start_time: The start of the timerange (timestamp format matching database)
+        :param end_time: The end of the timerange (timestamp format matching database)
+        :return: Number of series removed
+        """
+        self.ensure_connection()
+        
+        # First, get count of series to be deleted for return value
+        count_query = """
+            SELECT COUNT(*) 
+            FROM part_series 
+            WHERE time_start < ? OR time_start > ?
+        """
+        
+        cur = self.conn.cursor()
+        cur.execute(count_query, (start_time, end_time))
+        count_result = cur.fetchone()[0]
+        
+        # Then delete the series outside the timerange
+        delete_query = """
+            DELETE FROM part_series 
+            WHERE time_start < ? OR time_start > ?
+        """
+        
+        cur.execute(delete_query, (start_time, end_time))
+        self.conn.commit()
+        
+        return count_result
 
     def ensure_connection(self):
         """Ensure the database connection is active and valid"""
@@ -721,11 +1060,12 @@ class DBMS:
 if __name__ == "__main__":
     # path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_03-30-2025/crossq_03-30-2025-database_backup.db"
     db_path = get_jaxforge_root() / "data_storage" / "safe_stock_cogging2.db"
-
+    db_path = "/local/scratch/coding_projects/jax-forgeRL/logs/crossq_prefactor-04-13-2025/crossq_prefactor-04-13-2025-database_backup.db"
     db = DBMS(db_path=db_path,new=False)
-    db.remove_empty()
-    for series in db.get_series_ids():
-        print(series, len(db.get_strikes_by_series(series)))
+    db.remove_empty_series()
+    db.remove_empty_strikes()
+    # for series in db.get_series_ids():
+    #     print(series, len(db.get_strikes_by_series(series)))
     # db.create_backup(timestamp=False)
 
     # Note requires series to already be in the database
@@ -734,3 +1074,6 @@ if __name__ == "__main__":
     # print(series_ids)
     # strikes = db.get_strikes_by_series(id="444896cc-cb15-4f52-b806-afab77dfd7c6")
     # print(strikes)
+
+    db.remove_series_outside_timerange(start_time="2025-04-19T00:00:00",end_time="2025-04-23T23:59:59")
+

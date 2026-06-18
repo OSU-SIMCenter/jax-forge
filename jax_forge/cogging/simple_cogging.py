@@ -1,8 +1,8 @@
 from jax_forge.lib.sim_handler import SimulationHandler
 from jax_forge.lib.mesh_container import MeshContainer
 from jax_forge.data_storage.database_handler import DBMS
-from jax_forge.utils.common import get_jaxforge_root,get_project_mesh_dict
-from jax_forge.data_storage.series_viewer import visualize_series_parallel
+from jax_forge.lib.utilities import get_jaxforge_root,get_project_mesh_dict
+
 
 from scipy.spatial.transform import Rotation
 import pyvista as pv
@@ -17,8 +17,12 @@ import jax
 
 yaml_path = get_jaxforge_root() / "configs/cogging.yml"
 
+
+yaml_path = "jax-forge/configs/cogging.yml"
+
 with open(yaml_path, "r") as f:
     configs = yaml.safe_load(f)
+
 
 db = DBMS(db_path=get_jaxforge_root() / "data" / "heated_cogging.db", new=False)
 series_id = str(uuid.uuid4())
@@ -67,6 +71,8 @@ depths = [0.1]
 total_hits = len(translation_vectors) * len(rotations) * len(depths)
 print(f"Performing {total_hits} deformations.")
 
+#Perform the heating step #TODO integrate with Thomas' heating code:
+#Will use dummy data for now.
 
 #Perform the cogging operation
 
@@ -78,13 +84,8 @@ for d in depths:
             temperatures = {"temp" : list(np.random.random(size=np.array(final_meshes["Vertices"]).shape))}
             db.record_heating(position=list(t), power=np.random.randint(0,100), duration=np.random.randint(0,100),
                               temperatures=temperatures)
-
             db.record_strike(position=list(t), rotation=list(r), 
                              result=final_meshes, press_id=press_id,
                              temperatures=temperatures)
 # Plot the series using database informtion
-goal_mesh_path = get_project_mesh_dict()["target_rect"].get("obj_path")
-goal_mesh = pv.read_meshio(goal_mesh_path,file_format='obj')
-pv.start_xvfb() # needed if running without a display server
-visualize_series_parallel(series_id, db, max_workers=24, goal_mesh=goal_mesh, 
-                          out_path=get_jaxforge_root() / "data/gifs")
+# visualize_series(series_id, db)

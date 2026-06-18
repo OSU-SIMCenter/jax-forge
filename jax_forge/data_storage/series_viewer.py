@@ -129,13 +129,20 @@ def create_combined_parallel(meshes: List["MeshContainer"],
     # already returns pv.meshes for planes so it can return pv.meshes for part_meshes
     # Calculate global bounds from all meshesas meshcontainers
 
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    #TODO - fix this so we don't need to write to a tmp.obj file - extract_meshes
+    # already returns pv.meshes for planes so it can return pv.meshes for part_meshes
+    # Calculate global bounds from all meshesas meshcontainers
+
     print("Calculating global bounds...")
     all_bounds = []
     part_meshes = []
     for part in meshes:
         fname = get_jaxforge_root() / 'jax_forge' / 'tmpviz' / 'tmp.obj'
+        fname = get_jaxforge_root() / 'jax_forge' / 'tmpviz' / 'tmp.obj'
         part.obj.write(fname)
         mesh = pv.read(fname)
+        os.remove(fname)  
         os.remove(fname)  
         part_meshes.append(mesh)
         all_bounds.append(mesh.bounds)
@@ -150,11 +157,15 @@ def create_combined_parallel(meshes: List["MeshContainer"],
     max_bounds = np.max(global_bounds[:, 1::2], axis=0)  # Get max x,y,z
     global_center = (min_bounds + max_bounds) / 2
 
+    
     # Calculate camera distance based on global bounds
     diagonal = np.linalg.norm(max_bounds - min_bounds)
     camera_distance = diagonal * 1.5  # Adjust this multiplier as needed - works well for cylinder cogging
     
     total_frames = len(part_meshes)
+    
+    # Prepare arguments for parallel processing
+    frame_data = []
     
     # Prepare arguments for parallel processing
     frame_data = []

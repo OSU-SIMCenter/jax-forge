@@ -1,6 +1,7 @@
 import meshio
 import gmsh
 import json
+import json
 import math
 import numpy as np
 from collections import Counter
@@ -11,6 +12,7 @@ from jax_forge.utils.common import get_jaxforge_root
 
 class MeshContainer:
     """
+    This class holds the references to a surface and volumetric mesh. These two meshes represent the
     This class holds the references to a surface and volumetric mesh. These two meshes represent the
     same geometry and will always be in sync. When creating an instance, you can supply a json of
     either the surface or volumetric mesh. Conversely, you can also supply meshio representation of
@@ -148,6 +150,8 @@ class MeshContainer:
     def __deserialize_obj(self, json_data):
         with open(self.tmp_obj, "w") as file:
 
+        with open(self.tmp_obj, "w") as file:
+
             file.write(
                 "\n".join(
                     [
@@ -172,6 +176,7 @@ class MeshContainer:
                 )
             )
 
+        self.obj = meshio.read(self.tmp_obj)
         self.obj = meshio.read(self.tmp_obj)
 
     def __deserialize_vtk(self, json):
@@ -198,6 +203,8 @@ class MeshContainer:
 
 
 
+
+
     def get_surface(self, do_not_flip=False):
         """
         Removes internal points from a volumetric mesh and returns the surface mesh.
@@ -207,9 +214,7 @@ class MeshContainer:
             (Important for converting between Left handed and Right handed coordinate systems)
         """
         surface_faces = self.extract_faces()
-        oriented_faces = self.__orient_normals(surface_faces, do_not_flip)
-        final_faces = self.__handle_concave_regions(oriented_faces)
-        pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, final_faces)
+        pruned_points, pruned_faces = self.__prune_unused_points(self.vtk.points, surface_faces)
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
     # Original defaults:        mesh_density=1.5, refinement_factor=2.0,
@@ -226,6 +231,8 @@ class MeshContainer:
         Returns:
             dict: A dictionary containing mesh quality metrics
         """
+        stl_path = str(self.tmp_stl)
+        vtk_path = str(self.tmp_vtk)
         stl_path = str(self.tmp_stl)
         vtk_path = str(self.tmp_vtk)
         self.obj.write(stl_path)
@@ -329,36 +336,63 @@ class MeshContainer:
 
 
 
+
         return stats
 
     def extract_faces(self) -> "np.ndarray":
         """
-        Extracts triangles that make surface of the volumetric mesh.
+        Extracts triangles with consistent winding order that make up the 
+        surface of the volumetric mesh. Assumes standard tetrahedron winding 
+        resulting in outward-pointing normals.
 
         Returns:
-            np.ndarray: A numpy array containing triangle definitions
+            np.ndarray: A numpy array (N, 3) containing surface triangle 
+                        definitions with consistent winding.
         """
         tets = self.vtk.get_cells_type("tetra")
-        faces = np.vstack(
-            [tets[:, [0, 1, 2]], tets[:, [0, 1, 3]], tets[:, [0, 2, 3]], tets[:, [1, 2, 3]]]
-        )
-        faces = np.sort(faces, axis=1)
-        face_counter = Counter(map(tuple, faces))
+        if not tets.size:
+            return np.empty((0, 3), dtype=tets.dtype)
 
-        outer_faces = np.array([face for face, count in face_counter.items() if count == 1])
+        # Define faces for each tet with outward-pointing normal convention
+        original_faces = np.vstack([
+            tets[:, [1, 2, 3]],  # Opposing v0
+            tets[:, [0, 3, 2]],  # Opposing v1
+            tets[:, [0, 1, 3]],  # Opposing v2
+            tets[:, [0, 2, 1]]   # Opposing v3
+        ])
+
+        # Create canonical representation (sorted) for identification
+        sorted_faces = np.sort(original_faces, axis=1)
+        sorted_faces = [tuple(face) for face in sorted_faces]
+
+        # Count occurrences of canonical faces
+        face_counts = Counter(sorted_faces)
+
+        # Identify unique canonical faces (surface faces)
+        unique_sorted_faces = {face for face, count in face_counts.items() if count == 1}
+
+        # Retrieve the original oriented faces corresponding to the unique ones
+        triangle_mask = np.array([face_tuple in unique_sorted_faces for face_tuple in sorted_faces])
+        outer_faces = original_faces[triangle_mask]
+
         return outer_faces
 
+
+    def write_vtk(self):
 
     def write_vtk(self):
         """
         Writes the volumetric mesh to a vtk file.
         """
         meshio.write(self.test_vtk, self.vtk)
+        meshio.write(self.test_vtk, self.vtk)
 
+    def write_obj(self):
     def write_obj(self):
         """
         Writes the surface mesh to an obj file.
         """
+        self.obj.write(self.test_obj)
         self.obj.write(self.test_obj)
 
     def serialize_vtk(self) -> "dict":
@@ -375,6 +409,8 @@ class MeshContainer:
 
 
     def serialize_obj(self):
+
+    def serialize_obj(self):
         """
         Creates a dictionary representation of the surface mesh.
 
@@ -383,8 +419,12 @@ class MeshContainer:
         """
 
         self.obj.write(self.tmp_obj)
+
+        self.obj.write(self.tmp_obj)
         vertices = []
         triangles = []
+        with open(self.tmp_obj, "r") as file:
+
         with open(self.tmp_obj, "r") as file:
 
             for line in file:
@@ -395,10 +435,14 @@ class MeshContainer:
 
 
 
+
+
         mesh_data = {
             "Vertices": vertices,
             "Triangles": triangles,
         }
 
+
         return mesh_data
+
 

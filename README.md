@@ -3,8 +3,8 @@ An incremental forge process model built on JAX-FEM. Built for the purposes of m
 
 To run heuristic cogging sequences and generate synthetic data see cogging/heuristic_cogging.py. Resulting data is stored in SQLite database in data folder and produces outputs like:
 
-![Cylindrical Stock to Rectangular Bar](jax-forge/media/cyl_to_rect.gif)
-![Cylindrical Stock to Hexagonal Bar](jax-forge/media/cyl_to_hex.gif)
+![Cylindrical Stock to Rectangular Bar](media/cyl_to_rect.gif)
+![Cylindrical Stock to Hexagonal Bar](media/cyl_to_hex.gif)
 
 
 

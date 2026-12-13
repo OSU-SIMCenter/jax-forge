@@ -149,9 +149,6 @@ class MeshContainer:
 
     def __deserialize_obj(self, json_data):
         with open(self.tmp_obj, "w") as file:
-
-        with open(self.tmp_obj, "w") as file:
-
             file.write(
                 "\n".join(
                     [

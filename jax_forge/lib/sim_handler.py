@@ -131,21 +131,23 @@ class SimulationHandler:
         quaternion: "list[float]",
         translation_vector: "list[float]",
         initial_step_size: float = 0.03,
+        min_step_size: float = 1e-2,
+        timeout: int = 300,
     ) -> MeshContainer:
         # --------------------------SETUP--------------------------
         self.__setup_logging()
         self.__wait_for_setup()
 
-
-        min_step_size: float = 1e-4
-
-        min_step_size: float = 1e-2
+        # `min_step_size`/`timeout` used to be hardcoded here (and
+        # `min_step_size` had a dead duplicate assignment: `1e-4` immediately
+        # overwritten by `1e-2` a line later -- almost certainly an
+        # accidental copy/paste bug, not an intentional value, given the
+        # first assignment was never used for anything). Now exposed as
+        # parameters, defaulting to the previous hardcoded values so
+        # existing callers are unaffected.
         max_step_size: float = 0.1
         growth_factor: float = 1.5
-
-
         shrink_factor: float = 0.5
-        timeout: int = 300
 
         step_size = initial_step_size
 

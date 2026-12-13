@@ -1,7 +1,6 @@
 import meshio
 import gmsh
 import json
-import json
 import math
 import numpy as np
 from collections import Counter
@@ -12,7 +11,6 @@ from jax_forge.utils.common import get_jaxforge_root
 
 class MeshContainer:
     """
-    This class holds the references to a surface and volumetric mesh. These two meshes represent the
     This class holds the references to a surface and volumetric mesh. These two meshes represent the
     same geometry and will always be in sync. When creating an instance, you can supply a json of
     either the surface or volumetric mesh. Conversely, you can also supply meshio representation of
@@ -174,7 +172,6 @@ class MeshContainer:
             )
 
         self.obj = meshio.read(self.tmp_obj)
-        self.obj = meshio.read(self.tmp_obj)
 
     def __deserialize_vtk(self, json):
         self.vtk = meshio.Mesh(json["points"], {"tetra": json["cells"]})
@@ -215,7 +212,7 @@ class MeshContainer:
         self.obj = meshio.Mesh(points=pruned_points, cells=[("triangle", pruned_faces)])
 
     # Original defaults:        mesh_density=1.5, refinement_factor=2.0,
-    def get_volumetric(self, mesh_density=0.8, refinement_factor=2.0, force_delaunay=False) -> "dict":
+    def get_volumetric(self, mesh_density=0.8, refinement_factor=2.0, force_delaunay=False, angle=5) -> "dict":
 
         """
         Generates a volumetric mesh from the surface mesh.
@@ -224,12 +221,24 @@ class MeshContainer:
             mesh_density: The target mesh density
             refinement_factor: The refinement factor (size of elements)
             force_delaunay: If True, the Delaunay mesher will be used instead of HXT
+            angle: dihedral-angle threshold (degrees) `classifySurfaces` uses to
+                split the input STL into surface patches. The default (5) was
+                previously hardcoded -- appropriate for clean CAD-like input
+                where genuine sharp features should become separate patches,
+                but too fine for an organically-deformed FEM surface (lots of
+                small local curvature "noise" from plastic deformation, not
+                real sharp features): fragments the surface into hundreds of
+                tiny patches, which can produce a curve network with an
+                invalid (branching) topology -- gmsh then raises "Wrong
+                topology of boundary mesh for parametrization". A larger
+                angle (e.g. 20-60) groups the surface into far fewer patches
+                and avoids this; pass one explicitly when re-tetrahedralizing
+                a deformed mesh (e.g. for remeshing between simulation
+                steps).
 
         Returns:
             dict: A dictionary containing mesh quality metrics
         """
-        stl_path = str(self.tmp_stl)
-        vtk_path = str(self.tmp_vtk)
         stl_path = str(self.tmp_stl)
         vtk_path = str(self.tmp_vtk)
         self.obj.write(stl_path)
@@ -241,7 +250,6 @@ class MeshContainer:
         print(f"Model size: {model_size}")
 
         # Surface handling
-        angle = 5
         forceParametrizablePatches = 0
         includeBoundary = 1
         curveAngle = 180
@@ -376,20 +384,15 @@ class MeshContainer:
 
 
     def write_vtk(self):
-
-    def write_vtk(self):
         """
         Writes the volumetric mesh to a vtk file.
         """
         meshio.write(self.test_vtk, self.vtk)
-        meshio.write(self.test_vtk, self.vtk)
 
-    def write_obj(self):
     def write_obj(self):
         """
         Writes the surface mesh to an obj file.
         """
-        self.obj.write(self.test_obj)
         self.obj.write(self.test_obj)
 
     def serialize_vtk(self) -> "dict":
@@ -406,8 +409,6 @@ class MeshContainer:
 
 
     def serialize_obj(self):
-
-    def serialize_obj(self):
         """
         Creates a dictionary representation of the surface mesh.
 
@@ -416,12 +417,8 @@ class MeshContainer:
         """
 
         self.obj.write(self.tmp_obj)
-
-        self.obj.write(self.tmp_obj)
         vertices = []
         triangles = []
-        with open(self.tmp_obj, "r") as file:
-
         with open(self.tmp_obj, "r") as file:
 
             for line in file:
